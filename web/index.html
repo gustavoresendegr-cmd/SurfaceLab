@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SurfaceLab</title>
 <link rel="stylesheet" href="/css/style.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23111'/%3E%3Cpath d='M3 24 Q16 6 29 24' stroke='%23f2a33a' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Cpath%20d%3D%22M8%2019%2037%205%2056%2015%2027%2030%208%2022Z%22%20fill%3D%22%2300D4F5%22%2F%3E%3Cpath%20d%3D%22m8%2022%2019%208%2029-15v8L27%2038%208%2030Z%22%20fill%3D%22%23006EFF%22%2F%3E%3Cpath%20d%3D%22m8%2033%2019%208%2029-15v8L27%2049%208%2041Z%22%20fill%3D%22%2300A4E8%22%2F%3E%3Cpath%20d%3D%22m8%2044%2019%208%2029-15v8L27%2059%208%2051Z%22%20fill%3D%22%23006EFF%22%2F%3E%3Cpath%20d%3D%22m17%2015%2019%208m-9-13%2019%208%22%20stroke%3D%22%23D5F8FF%22%20stroke-width%3D%221.2%22%20fill%3D%22none%22%2F%3E%3C%2Fsvg%3E">
 <script type="importmap">
 { "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three/addons/" } }
 </script>
 </head>
 <body>
 <header id="top">
-  <div class="brand"><span class="logo">SURFACELAB</span></div>
+  <div class="brand"><svg class="brand-mark" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M8 19 37 5 56 15 27 30 8 22Z" fill="#00D4F5"/><path d="m8 22 19 8 29-15v8L27 38 8 30Z" fill="#006EFF"/><path d="m8 33 19 8 29-15v8L27 49 8 41Z" fill="#00A4E8"/><path d="m8 44 19 8 29-15v8L27 59 8 51Z" fill="#006EFF"/><path d="m17 15 19 8m-9-13 19 8" stroke="#D5F8FF" stroke-width="1.2" fill="none"/></svg><div><span class="logo">Surface<span class="logo2">Lab</span></span><span class="brand-tag" data-i18n="brand.tag">Além das camadas planas</span></div></div>
   <div class="filebar">
     <select id="fileSel" data-i18n-tip="tip.files"></select>
     <select id="plateSel" data-i18n-tip="tip.plate"></select>
@@ -124,7 +124,7 @@
         <button id="v3Iso" class="btn small ghost" data-i18n="btn.iso">ISO</button>
       </div>
     </div>
-    <div id="view2d" class="view"><canvas id="cv2d"></canvas><div id="cursorInfo" class="cursorinfo"></div><div id="dropHint" class="drophint" data-i18n="dropHint">Bambu .gcode / .gcode.3mf hier ablegen</div></div>
+    <div id="view2d" class="view"><canvas id="cv2d"></canvas><div id="cursorInfo" class="cursorinfo"></div><div id="dropHint" class="drophint"><svg class="welcome-mark" aria-hidden="true" viewBox="0 0 240 150" fill="none" xmlns="http://www.w3.org/2000/svg"><g stroke="#00D4F5" stroke-width="1.2" opacity=".7"><path d="M15 70 Q75 5 125 45 T185 40"/><path d="M22 77 Q82 10 132 51 T190 47"/><path d="M29 84 Q89 15 139 57 T195 54"/><path d="M36 91 Q96 20 146 63 T200 61"/><path d="M43 98 Q103 25 153 69 T205 68"/><path d="M50 105 Q110 30 160 75 T210 75"/><path d="M57 112 Q117 35 167 81 T215 82"/><path d="M64 119 Q124 40 174 87 T220 89"/><path d="M71 126 Q131 45 181 93 T225 96"/><path d="M15 70 Q40 95 63 126"/><path d="M34 52.60612244458234 Q59 77.60612244458234 82 108.60612244458234"/><path d="M53 43.392857290311575 Q78 68.39285729031158 101 99.39285729031158"/><path d="M72 46.69334710048041 Q97 71.69334710048041 120 102.69334710048041"/><path d="M91 60.95531994579056 Q116 85.95531994579056 139 116.95531994579056"/><path d="M110 79.47114714761973 Q135 104.47114714761973 158 135.47114714761975"/><path d="M129 93.53254585516687 Q154 118.53254585516687 177 149.53254585516686"/><path d="M148 96.52622054085698 Q173 121.52622054085698 196 152.52622054085697"/><path d="M167 87.04419922255269 Q192 112.04419922255269 215 143.0441992225527"/><path d="M186 69.54602468692256 Q211 94.54602468692256 234 125.54602468692256"/></g></svg><div class="welcome-title">Surface<b>Lab</b></div><div class="welcome-copy" data-i18n="dropHint">Bambu .gcode / .gcode.3mf hier ablegen</div></div></div>
     <div id="view3d" class="view hidden">
       <div id="v3wrap"></div>
       <div id="playbar" class="playbar hidden">
@@ -164,6 +164,7 @@
         <label class="chk" style="margin-top:6px"><input id="pStart" type="checkbox"><span data-i18n="chk.startAfterSend">nach dem Senden direkt starten</span></label>
       </div>
     </section>
+    <section class="about-box"><details><summary data-i18n="about.title">Sobre</summary><p data-i18n="about.origin">SurfaceLab é uma versão modificada do Impasto (14/12/2026).</p><p><a href="https://github.com/3p1cball-code/impasto" target="_blank" rel="noopener noreferrer">Impasto — projeto original</a></p><p><a href="https://github.com/gustavoresendegr-cmd/SurfaceLab" target="_blank" rel="noopener noreferrer" data-i18n="about.source">Código-fonte SurfaceLab</a> · <a href="https://github.com/gustavoresendegr-cmd/SurfaceLab/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">AGPL-3.0</a></p></details></section>
   </aside>
 </main>
 <div id="toast" class="toast hidden"></div>
