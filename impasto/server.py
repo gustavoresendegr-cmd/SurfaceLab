@@ -782,6 +782,9 @@ def index():
     return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})
 
 
+from .frame_api import router as frame_router
+app.include_router(frame_router)
+
 app.mount("/", StaticFiles(directory=WEB), name="web")
 
 
