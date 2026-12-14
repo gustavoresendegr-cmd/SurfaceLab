@@ -3,6 +3,8 @@
 // (native title) and data-i18n-placeholder. Dynamic text calls t("key", {vars}).
 
 const DE = {
+  "btn.amsSync": "AMS SYNCHRONISIEREN",
+  "btn.export3mf": "EXPORT .GCODE.3MF",
   "app.title": "SurfaceLab",
 
   "btn.load": "LADEN",
@@ -483,6 +485,8 @@ const DE = {
 };
 
 const EN = {
+  "btn.amsSync": "AMS SYNC",
+  "btn.export3mf": "EXPORT .GCODE.3MF",
   "app.title": "SurfaceLab",
 
   "btn.load": "LOAD",
@@ -963,6 +967,8 @@ const EN = {
 };
 
 const PT_BR = {
+  "btn.amsSync": "SINCRONIZAR AMS",
+  "btn.export3mf": "EXPORTAR .GCODE.3MF",
   "app.title": "SurfaceLab",
   "btn.load": "CARREGAR",
   "btn.generate": "GERAR",
