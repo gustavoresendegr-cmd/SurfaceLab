@@ -1,6 +1,6 @@
 :root {
-  --bg: #0e0f10; --bg2: #151618; --bg3: #1c1e21; --line: #2a2c30; --line2: #3a3d42;
-  --fg: #d9d6cf; --dim: #8b8880; --acc: #f2a33a; --acc2: #ffcc80; --bad: #e0574f; --ok: #6fbf73;
+  --bg: #080F1C; --bg2: #101D2E; --bg3: #182A40; --line: #263B50; --line2: #38516B;
+  --fg: #F1F5F9; --dim: #94A3B8; --acc: #00D4F5; --acc2: #7DEAFF; --bad: #e0574f; --ok: #6fbf73;
   --mono: ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", monospace;
 }
 * { box-sizing: border-box; }
@@ -149,3 +149,47 @@ body.surface #exp3mf, body.surface #expGcode, body.surface #sendBtn { display: n
   background: rgba(10, 10, 10, .88); text-align: center; padding: 24px; }
 .login-gate p { max-width: 420px; line-height: 1.5; }
 .login-gate a { text-decoration: none; }
+
+/* SurfaceLab visual adaptation — 2026-12-14. Original Impasto UI retained. */
+html { color-scheme: dark; }
+header#top { height: 64px; gap: 12px; box-shadow: 0 2px 12px #0003; }
+main { height: calc(100% - 64px); }
+.brand { align-items: center; gap: 8px; letter-spacing: -.035em; }
+.brand-mark { width: 36px; height: 36px; flex: none; }
+.brand .logo { color: var(--fg); font-size: 19px; line-height: 1.1; }
+.brand .logo2 { color: var(--acc); font-weight: 700; }
+.brand-tag { display: block; font-size: 9px; font-weight: 400; letter-spacing: .02em; color: var(--dim); margin-top: 3px; }
+.btn, select, input[type=number], input[type=text], input[type=password], textarea { border-radius: 6px; }
+input[type=password] { background: var(--bg); border: 1px solid var(--line2); padding: 5px 7px; min-width: 0; flex: 1; }
+.btn { letter-spacing: .035em; min-height: 30px; }
+.btn.small { min-height: 28px; }
+.btn.primary { background: #006EFF; color: #fff; border-color: #478FFF; }
+.btn.primary:hover { background: #005ACC; }
+.btn.active { background: #00D4F510; }
+.btn:focus-visible, .tab:focus-visible, a:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.langsel { border-radius: 6px; overflow: hidden; }
+.panel { width: 304px; }
+#right { width: 330px; }
+section { padding: 13px 14px; }
+h3 { color: #C4D5E8; font-size: 11px; letter-spacing: .10em; }
+h3::before { content: ""; display: block; width: 8px; height: 8px; border: 1px solid var(--acc); border-radius: 2px; transform: rotate(45deg); flex: none; }
+.row > label:first-child { width: 112px; }
+.row input[type=range] { min-width: 45px; }
+.val { min-width: 43px; }
+.addgrid { grid-template-columns: repeat(3, minmax(0,1fr)); }
+.addgrid .btn { white-space: normal; line-height: 1.25; padding: 5px 3px; }
+.tabs { height: 42px; }
+.ellist li.sel { background: #00D4F512; }
+#cv2d { background: #080F1C; }
+.drophint { border-radius: 12px; flex-direction: column; gap: 16px; text-align: center; padding: 20px; background: radial-gradient(ellipse at center,#132B4266,transparent 70%); letter-spacing: .025em; }
+.welcome-mark { width: min(230px,45%); height: auto; opacity: .85; }
+.welcome-title { font-size: 27px; font-weight: 700; color: var(--fg); letter-spacing: -.04em; }
+.welcome-title b { color: var(--acc); }
+.welcome-copy { max-width: 440px; }
+.tipbox { background: #101D2EF5; border-radius: 6px; }
+.toast { border-radius: 8px; }
+.about-box { color: var(--dim); font-size: 11px; line-height: 1.55; }
+.about-box a { color: var(--acc); }
+.about-box p { margin: 6px 0; }
+@media(max-width: 1350px) { header#top { gap: 7px; } .brand-tag { display:none; } .brand .logo { font-size: 16px; } .brand-mark { width: 28px; height: 28px; } .panel { width: 270px; } #right { width: 290px; } .row > label:first-child { width: 96px; } .btn { padding-inline: 6px; } }
+@media(max-width: 1050px) { header#top { overflow-x:auto; } .status { display:none; } .filebar,.actions,.brand { flex:none; } .panel { width: 230px; } #right { width: 255px; } }
