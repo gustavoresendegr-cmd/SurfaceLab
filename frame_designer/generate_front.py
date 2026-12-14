@@ -14,14 +14,14 @@ def args():
     p.add_argument("--output", required=True)
     for name, default in [("a",52),("b",40),("dbl",18),("rim",3.5),
                           ("depth",4.5),("groove",0.65),("groove-height",1.5),
-                          ("bridge-height",5),("bridge-y",8),("sag",2),("shape",3),("rounding",0.45),("lug",3)]:
+                          ("bridge-height",5),("bridge-y",8),("sag",2),("base",-1),("face-form",0),("shape",3),("rounding",0.45),("lug",3)]:
         p.add_argument("--"+name, type=float, default=default)
     return p.parse_args(sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else [])
 
 def check(p):
     ranges = {"a":(40,65),"b":(25,55),"dbl":(12,26),"rim":(2.5,6),
               "depth":(3,7),"groove":(0.2,1),"groove_height":(0.6,2.5),
-              "bridge_height":(3,8),"bridge_y":(-10,14),"sag":(0,5),"shape":(2,4),
+              "bridge_height":(3,8),"bridge_y":(-10,14),"sag":(0,5),"base":(-1,10),"face_form":(0,20),"shape":(2,4),
               "rounding":(0,0.8),"lug":(0,6)}
     for k,(lo,hi) in ranges.items():
         v=getattr(p,k)
@@ -160,6 +160,28 @@ def stl(obj,path):
             normal=(coords[1]-coords[0]).cross(coords[2]-coords[0]).normalized()
             f.write(struct.pack("<12fH",*normal,*coords[0],*coords[1],*coords[2],0))
 
+def curved_z(p, x, y):
+    # Nominal spherical lens-seat sag plus independent symmetric wrap.
+    # x/y remain boxing coordinates (projected dimensions).
+    c=(p.a+p.dbl)/2
+    span=c+p.a/2+p.rim
+    if p.base < 0:
+        return p.sag*(x/span)**2
+    # Use nearest eye centre outside the nasal gap; smoothly blend to the
+    # bridge across the gap by holding the radial coordinate at the nasal edge.
+    u=max(-p.a/2,min(abs(x)-c,p.a/2+p.rim+p.lug))
+    if abs(x)<p.dbl/2:
+        u=-p.a/2
+    radius=530/p.base if p.base else math.inf
+    q=u*u+y*y
+    if q>=radius*radius:
+        raise ValueError("Curva base incompatível com as dimensões. Reduza a base ou o aro.")
+    sag=q/(radius+math.sqrt(radius*radius-q)) if p.base else 0
+    # Centre of the bridge is reference zero; positive Z is front.
+    nasal=(p.a/2)**2
+    ref=nasal/(radius+math.sqrt(radius*radius-nasal)) if p.base else 0
+    return ref-sag-math.tan(math.radians(p.face_form))*max(0,abs(x)-p.dbl/2)
+
 def main():
     p=args()
     check(p)
@@ -181,7 +203,7 @@ def main():
     # A simple parabolic front sag; not an optical base curve or lens surface.
     span=center+p.a/2+p.rim
     for v in left.data.vertices:
-        v.co.z+=p.sag*(v.co.x/span)**2
+        v.co.z+=curved_z(p,v.co.x,v.co.y)
     validate(left)
     active(left)
     for area in bpy.context.screen.areas if bpy.context.screen else []:
