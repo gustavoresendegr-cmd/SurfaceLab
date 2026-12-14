@@ -8,7 +8,7 @@ const labels={
   groove:["Profundidade do canal (mm)","structure",0.05],"groove-height":["Altura do canal (mm)","structure",0.05],
   "bridge-height":["Altura da ponte (mm)","design",0.5],"bridge-y":["Posição vertical da ponte (mm)","design",0.5],
   sag:["Flecha personalizada (mm)","curvature",0.1],base:["Curva base nominal","curvature",0.5],"face-form":["Envolvimento facial (° por lado)","curvature",0.5],shape:["Formato: oval → retangular","design",0.1],
-  rounding:["Raio externo (mm)","design",0.05],lug:["Talão lateral (mm)","design",0.5]
+  rounding:["Raio externo (mm)","design",0.05],lug:["Comprimento da charneira (mm)","hinge",0.5],"lug-y":["Posição vertical (mm)","hinge",0.5],"lug-height":["Altura da charneira (mm)","hinge",0.5]
 };
 let fields={},files=null,busy=false,available=false,timer=null,revision=0,queued=false,lastValues=null;
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x080f1c);
@@ -53,7 +53,9 @@ const guides={
  "face-form":"Inclinação adicional simétrica por lado, independente da curva base nominal.",
  shape:"Formato dos dois aros: 2 = elipse; valores maiores aproximam o contorno de um retângulo arredondado.",
  rounding:"Arredondamento das bordas externas dos aros.",
- lug:"Comprimento das extensões laterais (talões), ainda sem encaixe de dobradiça."
+ lug:"Comprimento da base lateral da charneira, ainda sem encaixe de dobradiça.",
+ "lug-y":"Posição vertical da charneira: zero no centro do aro, positivo para cima e negativo para baixo.",
+ "lug-height":"Altura vertical da base da charneira, medida de baixo para cima."
 };
 let guideKey=null,guideLines=null;
 function values(){return Object.fromEntries(Object.keys(fields).map(k=>[k,Number($("p-"+k).value)]));}
@@ -80,7 +82,20 @@ function highlight(key){
  else if(key==="dbl"){const y=-p.b/2-p.rim-5;line(-p.dbl/2,y,top(-p.dbl/2),p.dbl/2,y,top(p.dbl/2));for(const x of [-p.dbl/2,p.dbl/2])line(x,y-2,top(x),x,y+2,top(x));}
  else if(key.startsWith("bridge")){const y=p["bridge-y"],h=p["bridge-height"]/2,edge=c-(p.a/2+p.rim)*Math.pow(Math.max(0,1-Math.pow(Math.abs(y)/(p.b/2+p.rim),p.shape)),1/p.shape)+2;for(const v of [y-h,y+h])line(-edge,v,top(-edge),edge,v,top(edge));for(const x of [-edge,edge])line(x,y-h,top(x),x,y+h,top(x));}
  else if(["sag","base","face-form"].includes(key)){for(let i=0;i<100;i++){const x=-span+2*span*i/100,u=x+2*span/100;line(x,0,top(x),u,0,top(u));}line(-span,0,p.depth,span,0,p.depth);line(span,0,p.depth,span,0,top(span));}
- else if(key==="lug"){for(const side of [-1,1]){const x=side*span,u=side*(span+p.lug);line(x,0,top(x),u,0,top(u));line(u,-3,top(u),u,3,top(u));}}
+ else if(["lug","lug-y","lug-height"].includes(key)){
+ const y=p["lug-y"],h=p["lug-height"]/2;
+ const ys=[y-h,y+h,y];if(y-h<=0&&y+h>=0)ys.push(0);
+ const edge=(v,rx,ry)=>c+rx*Math.pow(Math.max(0,1-Math.pow(Math.abs(v)/ry,p.shape)),1/p.shape);
+ const u=Math.max(...ys.map(v=>edge(v,p.a/2+p.rim,p.b/2+p.rim)))+p.lug;
+ const start=(Math.max(...ys.map(v=>edge(v,p.a/2,p.b/2)))+Math.min(...ys.map(v=>edge(v,p.a/2+p.rim,p.b/2+p.rim))))/2;
+ const level=(x,v)=>p.depth+z(x,v)+0.3;
+ for(const side of [-1,1]){
+  const x=side*start,w=side*u;
+  if(key==="lug"){line(x,y,level(x,y),w,y,level(w,y));for(const t of [x,w])line(t,y-1.5,level(t,y-1.5),t,y+1.5,level(t,y+1.5));}
+  else if(key==="lug-height"){const t=w+side*2;line(t,y-h,level(w,y-h),t,y+h,level(w,y+h));for(const v of [y-h,y+h])line(w,v,level(w,v),t+side,v,level(w,v));}
+  else{const t=w+side*3;line(t,0,level(w,0),t,y,level(w,y));line(x,y,level(x,y),t,y,level(w,y));line(t-1,0,level(w,0),t+1,0,level(w,0));}
+ }
+ }
  else if(key==="depth"){const x=span+5;line(x,0,z(span),x,0,p.depth+z(span));for(const q of [z(span),p.depth+z(span)])line(x-2,0,q,x+2,0,q);}
  else if(key.startsWith("groove")){contour(p.a/2,p.b/2,p.depth/2);contour(p.a/2-p.groove,p.b/2-p.groove,(p.depth+p["groove-height"])/2);}
  else{contour(p.a/2+p.rim,p.b/2+p.rim,p.depth+0.2);if(key==="rim"||key==="shape")contour(p.a/2-p.groove,p.b/2-p.groove,p.depth+0.2);}
