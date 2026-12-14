@@ -89,57 +89,65 @@ def union(obj, other):
     bpy.ops.object.modifier_apply(modifier=mod.name)
     bpy.data.objects.remove(other,do_unlink=True)
 
-def bridge(p, center):
-    ys=[p.bridge_y-p.bridge_height/2,p.bridge_y+p.bridge_height/2]
-    if ys[0]<=-p.b/2 or ys[1]>=p.b/2:
-        raise ValueError("Ponte fora do intervalo útil do aro.")
-    if ys[0]<=0<=ys[1]: ys.append(0)
-    def edge(y,rx,ry):
-        return center-rx*(1-abs(y/ry)**p.shape)**(1/p.shape)
-    outer=max(edge(y,p.a/2+p.rim,p.b/2+p.rim) for y in ys)
-    inner=min(edge(y,p.a/2,p.b/2) for y in ys)
-    if inner-outer<0.6:
-        raise ValueError("Ponte não cabe sem invadir o canal: altere altura ou posição.")
-    extent=(inner+outer)/2
-    bpy.ops.mesh.primitive_cube_add(size=1,location=(0,p.bridge_y,p.depth/2))
-    obj=bpy.context.object
-    obj.name="Ponte"
-    obj.dimensions=(2*extent,p.bridge_height,p.depth-0.4)
-    bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
-    bevel=obj.modifiers.new("Ponte arredondada","BEVEL")
-    bevel.width=min(0.7,p.bridge_height/5)
-    bevel.segments=4
-    bpy.ops.object.modifier_apply(modifier=bevel.name)
+def strip(name, rows, depth):
+    # Closed solid with a section at every sampled height.
+    verts=[]
+    for y,lo,hi in rows:
+        verts.extend([(lo,y,0.2),(hi,y,0.2),(hi,y,depth-0.2),(lo,y,depth-0.2)])
+    faces=[(3,2,1,0)]
+    for i in range(len(rows)-1):
+        for j in range(4):
+            k=(j+1)%4
+            faces.append((4*i+j,4*i+k,4*(i+1)+k,4*(i+1)+j))
+    n=4*(len(rows)-1)
+    faces.append((n,n+1,n+2,n+3))
+    mesh=bpy.data.meshes.new(name)
+    mesh.from_pydata(verts,[],faces)
+    mesh.update()
+    obj=bpy.data.objects.new(name,mesh)
+    bpy.context.collection.objects.link(obj)
+    bm=bmesh.new()
+    bm.from_mesh(mesh)
+    bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
+    bm.to_mesh(mesh)
+    bm.free()
     return obj
 
+def edge(p,y,rx,ry):
+    return rx*max(0,1-(abs(y)/ry)**p.shape)**(1/p.shape)
+
+def bridge(p,center):
+    y0=p.bridge_y-p.bridge_height/2
+    y1=p.bridge_y+p.bridge_height/2
+    if max(abs(y0),abs(y1))>=p.b/2:
+        raise ValueError("Ponte: reduza a altura ou ajuste a posição vertical para ficar dentro do aro.")
+    rows=[]
+    for i in range(65):
+        y=y0+(y1-y0)*i/64
+        inner=center-edge(p,y,p.a/2,p.b/2)
+        outer=center-edge(p,y,p.a/2+p.rim,p.b/2+p.rim)
+        if inner-outer<0.8 or inner<=0:
+            raise ValueError("Ponte: material insuficiente para união sem invadir o canal.")
+        extent=outer+0.55*(inner-outer)
+        rows.append((y,-extent,extent))
+    return strip("Ponte adaptativa",rows,p.depth)
+
 def lug(p,center,side):
-    # Solid endpiece blank; vertical position measured from the boxing centre.
     y0=p.lug_y-p.lug_height/2
     y1=p.lug_y+p.lug_height/2
     if max(abs(y0),abs(y1))>=p.b/2:
-        raise ValueError("Charneira fora da altura útil do aro. Ajuste a posição ou altura.")
-    def edge(y,rx,ry):
-        return center+rx*(1-(abs(y)/ry)**p.shape)**(1/p.shape)
-    # Follow the local outer contour, not the widest point of the frame.
-    # A constant inner edge must overlap the rim without invading the lens seat.
-    ys=[y0,y1,p.lug_y]+([0] if y0<=0<=y1 else [])
-    inner=max(edge(y,p.a/2,p.b/2) for y in ys)
-    outer_min=min(edge(y,p.a/2+p.rim,p.b/2+p.rim) for y in ys)
-    outer_max=max(edge(y,p.a/2+p.rim,p.b/2+p.rim) for y in ys)
-    if outer_min-inner<0.7:
-        raise ValueError("Charneira não cabe nesta posição sem invadir o canal. Reduza a altura ou aproxime do centro.")
-    start=(inner+outer_min)/2
-    end=outer_max+p.lug
-    bpy.ops.mesh.primitive_cube_add(size=1,location=(side*(start+end)/2,p.lug_y,p.depth/2))
-    obj=bpy.context.object
-    obj.name="Charneira - base sólida"
-    obj.dimensions=(end-start,p.lug_height,p.depth-0.4)
-    bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
-    mod=obj.modifiers.new("Charneira arredondada","BEVEL")
-    mod.width=min(0.35,(outer_min-inner)/5)
-    mod.segments=4
-    bpy.ops.object.modifier_apply(modifier=mod.name)
-    return obj
+        raise ValueError("Charneira: reduza a altura ou ajuste a posição vertical para ficar dentro do aro.")
+    rows=[]
+    for i in range(49):
+        y=y0+(y1-y0)*i/48
+        inner=center+edge(p,y,p.a/2,p.b/2)
+        outer=center+edge(p,y,p.a/2+p.rim,p.b/2+p.rim)
+        if outer-inner<0.8:
+            raise ValueError("Charneira: material insuficiente para união sem invadir o canal.")
+        start=inner+0.45*(outer-inner)
+        end=outer+p.lug
+        rows.append((y,start,end) if side>0 else (y,-end,-start))
+    return strip("Charneira adaptativa",rows,p.depth)
 
 def validate(obj):
     bm=bmesh.new()
@@ -179,14 +187,14 @@ def stl(obj,path):
 def curved_z(p, x, y):
     # Nominal spherical lens-seat sag plus independent symmetric wrap.
     # x/y remain boxing coordinates (projected dimensions).
-    c=(p.a+p.dbl)/2
+    c=(p.a+p.dbl-2*p.groove)/2
     span=c+p.a/2+p.rim
     if p.base < 0:
         return p.sag*(x/span)**2
     # Use nearest eye centre outside the nasal gap; smoothly blend to the
     # bridge across the gap by holding the radial coordinate at the nasal edge.
     u=max(-p.a/2,min(abs(x)-c,p.a/2+p.rim+p.lug))
-    if abs(x)<p.dbl/2:
+    if abs(x)<(p.dbl-2*p.groove)/2:
         u=-p.a/2
     radius=530/p.base if p.base else math.inf
     q=u*u+y*y
@@ -196,7 +204,7 @@ def curved_z(p, x, y):
     # Centre of the bridge is reference zero; positive Z is front.
     nasal=(p.a/2)**2
     ref=nasal/(radius+math.sqrt(radius*radius-nasal)) if p.base else 0
-    return ref-sag-math.tan(math.radians(p.face_form))*max(0,abs(x)-p.dbl/2)
+    return ref-sag-math.tan(math.radians(p.face_form))*max(0,abs(x)-(p.dbl-2*p.groove)/2)
 
 def main():
     p=args()
@@ -206,7 +214,7 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.scene.unit_settings.system="METRIC"
     bpy.context.scene.unit_settings.scale_length=0.001
-    center=(p.a+p.dbl)/2
+    center=(p.a+p.dbl-2*p.groove)/2
     left=make_ring(p,-center,"Aro esquerdo")
     right=make_ring(p,center,"Aro direito")
     connector=bridge(p,center)
@@ -228,7 +236,7 @@ def main():
     bpy.ops.wm.save_as_mainfile(filepath=str(out/"SurfaceLab_frente.blend"))
     stl(left,out/"SurfaceLab_frente.stl")
     print("SurfaceLab: frente experimental exportada em",out)
-    print("A/B/DBL nominais na raiz do canal:",p.a,p.b,p.dbl)
+    print("A/B na raiz do canal:",p.a,p.b,"Ponte entre aberturas internas:",p.dbl,"DBL na raiz:",p.dbl-2*p.groove)
 
 if __name__=="__main__":
     main()
