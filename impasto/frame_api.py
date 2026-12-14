@@ -67,7 +67,10 @@ def generate(request:Request, values:dict):
             stl=Path(tmp)/"SurfaceLab_frente.stl"
             blend=Path(tmp)/"SurfaceLab_frente.blend"
             if result.returncode or not stl.is_file() or not blend.is_file():
-                raise HTTPException(422,(result.stderr+"\n"+result.stdout)[-2500:])
+                log=result.stderr+"\n"+result.stdout
+                errors=[line.strip() for line in log.splitlines() if line.strip().startswith(("ValueError:", "RuntimeError:"))]
+                detail=errors[-1].split(":",1)[1].strip() if errors else "Não foi possível gerar a geometria no Blender. Revise os parâmetros."
+                raise HTTPException(422,detail)
             # Return both files as one response; no arbitrary file access or persistent server files.
             import base64
             return {"stl":base64.b64encode(stl.read_bytes()).decode("ascii"),
