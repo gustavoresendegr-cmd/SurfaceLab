@@ -209,6 +209,16 @@ def curved_z(p, x, y):
 def main():
     p=args()
     check(p)
+    # UI A/B are clear opening dimensions. Existing geometry uses groove-root
+    # diameters; add two radial groove depths before building the profiles.
+    opening_a,opening_b=p.a,p.b
+    p.a+=2*p.groove
+    p.b+=2*p.groove
+    # Reject bridge/endpiece positions beyond the clear opening height.
+    if abs(p.bridge_y)+p.bridge_height/2>=opening_b/2:
+        raise ValueError("Ponte: reduza a altura ou ajuste a posição vertical para ficar dentro do aro.")
+    if p.lug>0 and abs(p.lug_y)+p.lug_height/2>=opening_b/2:
+        raise ValueError("Charneira: reduza a altura ou ajuste a posição vertical para ficar dentro do aro.")
     out=Path(p.output).resolve()
     out.mkdir(parents=True,exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -236,7 +246,7 @@ def main():
     bpy.ops.wm.save_as_mainfile(filepath=str(out/"SurfaceLab_frente.blend"))
     stl(left,out/"SurfaceLab_frente.stl")
     print("SurfaceLab: frente experimental exportada em",out)
-    print("A/B na raiz do canal:",p.a,p.b,"Ponte entre aberturas internas:",p.dbl,"DBL na raiz:",p.dbl-2*p.groove)
+    print("A/B internos:",opening_a,opening_b,"Ponte interna:",p.dbl,"A/B na raiz:",p.a,p.b,"DBL na raiz:",p.dbl-2*p.groove)
 
 if __name__=="__main__":
     main()
