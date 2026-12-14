@@ -18,7 +18,7 @@ lock = threading.Lock()
 FIELDS = {"a":(52,40,65),"b":(40,25,55),"dbl":(18,12,26),
           "rim":(3.5,2.5,6),"depth":(4.5,3,7),"groove":(0.65,0.2,1),
           "groove-height":(1.5,0.6,2.5),"bridge-height":(5,3,8),
-          "bridge-y":(8,-10,14),"sag":(2,0,5),"shape":(3,2,4),
+          "bridge-y":(8,-10,14),"sag":(2,0,5),"base":(4,-1,10),"face-form":(0,0,20),"shape":(3,2,4),
           "rounding":(0.45,0,0.8),"lug":(3,0,6)}
 
 def local(request):
