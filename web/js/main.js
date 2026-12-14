@@ -578,7 +578,7 @@ async function refreshVariants() {
   let list = [];
   try { list = await (await api(varUrl())).json(); } catch { return; }
   app.variants = list;
-  const loc = getLang() === "de" ? "de-DE" : "en-GB";
+  const loc = getLang() === "pt-BR" ? "pt-BR" : getLang() === "de" ? "de-DE" : "en-GB";
   for (const v of list) {
     const li = document.createElement("li");
     li.className = v.name === app.variantName ? "sel" : "";
@@ -1360,7 +1360,7 @@ function pollPrinter() {
     try {
       const st = await (await api("/api/printer/status")).json();
       if (st.connected) {
-        const layers = st.layers ? ` · ${getLang() === "de" ? "Layer" : "layer"} ${st.layer}/${st.layers}` : "";
+        const layers = st.layers ? ` · ${getLang() === "pt-BR" ? "camada" : getLang() === "de" ? "Layer" : "layer"} ${st.layer}/${st.layers}` : "";
         const ams = (st.trays || []).map(x => `${x.slot + 1}:${x.type} ${x.color}`).join("  ");
         pInfo(t("printer.live", { state: st.state || "?", percent: st.percent != null ? st.percent + "%" : "", layers, file: st.file ? " · " + st.file : "" }) +
               (ams ? `\n${t("printer.liveAms", { ams })}` : ""));
