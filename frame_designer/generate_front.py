@@ -14,7 +14,7 @@ def args():
     p.add_argument("--output", required=True)
     for name, default in [("a",52),("b",40),("dbl",18),("rim",3.5),
                           ("depth",4.5),("groove",0.65),("groove-height",1.5),
-                          ("bridge-height",5),("bridge-y",8),("sag",2),("base",-1),("face-form",0),("shape",3),("rounding",0.45),("lug",3),("lug-y",0),("lug-height",6)]:
+                          ("bridge-height",5),("bridge-y",8),("sag",2),("base",-1),("face-form",0),("shape",3),("rounding",0.45),("lug",3),("lug-y",0),("lug-height",6),("style",0),("bridge-arch",1.5)]:
         p.add_argument("--"+name, type=float, default=default)
     return p.parse_args(sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else [])
 
@@ -22,18 +22,40 @@ def check(p):
     ranges = {"a":(40,65),"b":(25,55),"dbl":(12,26),"rim":(2.5,6),
               "depth":(3,7),"groove":(0.2,1),"groove_height":(0.6,2.5),
               "bridge_height":(3,8),"bridge_y":(-10,14),"sag":(0,5),"base":(-1,10),"face_form":(0,20),"shape":(2,4),
-              "rounding":(0,0.8),"lug":(0,6),"lug_y":(-22,22),"lug_height":(3,10)}
+              "rounding":(0,0.8),"lug":(0,6),"lug_y":(-22,22),"lug_height":(3,10),"style":(0,6),"bridge_arch":(0,4)}
     for k,(lo,hi) in ranges.items():
         v=getattr(p,k)
         if not math.isfinite(v) or not lo<=v<=hi:
             raise ValueError(f"{k}: intervalo experimental {lo}–{hi} mm (shape sem unidade)")
+    if p.style != int(p.style):
+        raise ValueError("Formato inválido.")
     if p.groove >= min(p.a,p.b)/2 or p.groove_height >= p.depth-0.8:
         raise ValueError("Canal incompatível com a profundidade do aro.")
 
-def xy(t, rx, ry, exponent):
+# Cubic Bezier controls: upper and lower half, from widest point to pole.
+# Each pair is (first control x, first control y magnitude, second control x).
+STYLE = {
+    1: ((1.0,.55228475,.55228475),(1.0,.55228475,.55228475)), # oval
+    2: ((1.0,.82,.88),(1.0,.82,.88)), # rounded rectangular
+    3: ((1.0,.91,.96),(1.0,.64,.63)), # wayfarer
+    4: ((1.0,.78,.82),(1.0,.90,.48)), # panto
+    5: ((1.0,.68,.70),(1.0,.68,.70)), # soft square
+    6: ((1.0,.42,.28),(1.0,.92,.91)), # inverted / soft geometric
+}
+def bezier(u, controls):
+    a,b,c=controls
+    v=1-u
+    return (v**3+3*v*v*u*a+3*v*u*u*c,
+            3*v*v*u*b+3*v*u*u+u**3)
+
+def xy(t, rx, ry, exponent, style=0):
     c,s=math.cos(t),math.sin(t)
-    return (math.copysign(abs(c)**(2/exponent),c)*rx,
-            math.copysign(abs(s)**(2/exponent),s)*ry)
+    if not style:
+        return (math.copysign(abs(c)**(2/exponent),c)*rx,
+                math.copysign(abs(s)**(2/exponent),s)*ry)
+    u=math.atan2(abs(s),abs(c))/(math.pi/2)
+    x,y=bezier(u,STYLE[int(style)][0 if s>=0 else 1])
+    return math.copysign(x,c)*rx,math.copysign(y,s)*ry
 
 def make_ring(p, center, name, n=192):
     # A/B describe the widest seat (groove root), not the front opening.
@@ -55,7 +77,7 @@ def make_ring(p, center, name, n=192):
     verts=[]
     for rx,ry,z in profile:
         for i in range(n):
-            x,y=xy(2*math.pi*i/n,rx,ry,p.shape)
+            x,y=xy(2*math.pi*i/n,rx,ry,p.shape,p.style)
             verts.append((center+x,y,z))
     faces=[]
     for j in range(len(profile)):
@@ -114,7 +136,16 @@ def strip(name, rows, depth):
     return obj
 
 def edge(p,y,rx,ry):
-    return rx*max(0,1-(abs(y)/ry)**p.shape)**(1/p.shape)
+    q=min(1,abs(y)/ry)
+    if not p.style:
+        return rx*max(0,1-q**p.shape)**(1/p.shape)
+    controls=STYLE[int(p.style)][0 if y>=0 else 1]
+    lo,hi=0.,1.
+    for _ in range(35):
+        mid=(lo+hi)/2
+        if bezier(mid,controls)[1]<q: lo=mid
+        else: hi=mid
+    return rx*bezier((lo+hi)/2,controls)[0]
 
 def bridge(p,center):
     y0=p.bridge_y-p.bridge_height/2
@@ -130,7 +161,22 @@ def bridge(p,center):
             raise ValueError("Ponte: material insuficiente para união sem invadir o canal.")
         extent=outer+0.55*(inner-outer)
         rows.append((y,-extent,extent))
-    return strip("Ponte adaptativa",rows,p.depth)
+    obj=strip("Ponte adaptativa",rows,p.depth)
+    # Arch rises only inside the free nasal gap; attachment and lens seat
+    # remain untouched. Subdivide across X before applying the smooth arch.
+    if p.bridge_arch>0:
+        bm=bmesh.new()
+        bm.from_mesh(obj.data)
+        bmesh.ops.subdivide_edges(bm,edges=list(bm.edges),cuts=5,use_grid_fill=True)
+        gap=max(0.1,(p.dbl-2*p.groove)/2-p.rim-0.3)
+        for v in bm.verts:
+            u=abs(v.co.x)/gap
+            if u<1: v.co.y+=p.bridge_arch*(1-u*u)**2
+        bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
+        bm.to_mesh(obj.data)
+        bm.free()
+        obj.data.update()
+    return obj
 
 def lug(p,center,side):
     y0=p.lug_y-p.lug_height/2
