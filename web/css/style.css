@@ -193,3 +193,20 @@ h3::before { content: ""; display: block; width: 8px; height: 8px; border: 1px s
 .about-box p { margin: 6px 0; }
 @media(max-width: 1350px) { header#top { gap: 7px; } .brand-tag { display:none; } .brand .logo { font-size: 16px; } .brand-mark { width: 28px; height: 28px; } .panel { width: 270px; } #right { width: 290px; } .row > label:first-child { width: 96px; } .btn { padding-inline: 6px; } }
 @media(max-width: 1050px) { header#top { overflow-x:auto; } .status { display:none; } .filebar,.actions,.brand { flex:none; } .panel { width: 230px; } #right { width: 255px; } }
+
+/* Keep property controls within the sidebar, including editable slider values. */
+.panel { overflow-x: hidden; }
+.panel section, .panel .row { min-width: 0; max-width: 100%; }
+.panel .row > div, .panel .row > select, .panel .row > textarea { min-width: 0; max-width: 100%; }
+.panel .row > div[style*="display:flex"] { min-width: 0; }
+.panel .row input[type=range] { min-width: 0; width: 0; }
+.panel .row input.val { flex: 0 0 64px !important; width: 64px !important; min-width: 0; padding: 3px 2px !important; }
+.panel .row > label:first-child { flex: 0 0 36%; min-width: 0; overflow-wrap: anywhere; }
+.panel .row > label:first-child > span { min-width: 0; }
+.panel .row > input[type=number] { flex: 1 1 0; min-width: 0; width: 0; }
+.panel .row .seg { flex: 1 1 auto; min-width: 0; flex-wrap: wrap; }
+.panel .row .seg button { flex: 1 1 auto; padding-inline: 4px; white-space: normal; }
+.panel .row .chk { white-space: normal; min-width: 0; }
+.panel .row > .btn { min-width: 0; white-space: normal; }
+.panel .hint { overflow-wrap: anywhere; }
+#printProfile { width: 0; }
