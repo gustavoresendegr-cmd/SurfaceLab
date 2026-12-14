@@ -7,10 +7,10 @@ const labels={
   rim:["Largura do aro (mm)","structure",0.1],depth:["Profundidade (mm)","structure",0.1],
   groove:["Profundidade do canal (mm)","structure",0.05],"groove-height":["Altura do canal (mm)","structure",0.05],
   "bridge-height":["Altura da ponte (mm)","design",0.5],"bridge-y":["Posição vertical da ponte (mm)","design",0.5],
-  sag:["Flecha frontal (mm)","design",0.1],shape:["Formato: oval → retangular","design",0.1],
+  sag:["Curvatura frontal – flecha (mm)","design",0.1],shape:["Formato: oval → retangular","design",0.1],
   rounding:["Raio externo (mm)","design",0.05],lug:["Talão lateral (mm)","design",0.5]
 };
-let fields={},files=null,busy=false;
+let fields={},files=null,busy=false,available=false,timer=null,revision=0,queued=false,lastValues=null;
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x080f1c);
 const camera=new THREE.PerspectiveCamera(36,1,0.1,3000);
 const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));$("viewport").append(renderer.domElement);
@@ -19,12 +19,13 @@ scene.add(new THREE.HemisphereLight(0xffffff,0x405064,2.2));
 for(const [x,y,z,p] of [[-60,90,120,3],[90,-45,75,1.8]]){const l=new THREE.DirectionalLight(0xffffff,p);l.position.set(x,y,z);scene.add(l);}
 const material=new THREE.MeshStandardMaterial({color:0x33a8c9,roughness:0.5,metalness:0.05});
 let mesh=null,center=new THREE.Vector3(),size=140;
-function view(dir){camera.up.set(0,1,0);camera.position.copy(center).add(new THREE.Vector3(...dir).normalize().multiplyScalar(size*2.2));controls.target.copy(center);controls.update();}
-$("front").onclick=()=>view([0,0,1]);$("side").onclick=()=>view([1,0,0]);$("iso").onclick=()=>view([0.6,0.6,1]);view([0.6,0.6,1]);
+function view(dir){camera.up.set(0,Math.abs(dir[1])===1?0:1,Math.abs(dir[1])===1?1:0);camera.position.copy(center).add(new THREE.Vector3(...dir).normalize().multiplyScalar(size*2.2));controls.target.copy(center);controls.update();}
+$("topView").onclick=()=>view([0,-1,0]);$("front").onclick=()=>view([0,0,1]);$("side").onclick=()=>view([1,0,0]);$("iso").onclick=()=>view([0.6,0.6,1]);view([0.6,0.6,1]);
 new ResizeObserver(()=>{const {clientWidth:w,clientHeight:h}=$("viewport");if(w&&h){renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}}).observe($("viewport"));
 renderer.setAnimationLoop(()=>{controls.update();renderer.render(scene,camera);});
 function bytes(b64){return Uint8Array.from(atob(b64),c=>c.charCodeAt(0));}
 function showStl(b64){
+ const first=!mesh;
  const data=bytes(b64),dv=new DataView(data.buffer),n=dv.getUint32(80,true);
  if(data.length!==84+n*50)throw Error("STL inválido.");
  const positions=new Float32Array(n*9);
@@ -32,24 +33,66 @@ function showStl(b64){
  const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.BufferAttribute(positions,3));g.computeVertexNormals();g.computeBoundingBox();
  if(mesh){scene.remove(mesh);mesh.geometry.dispose();}
  mesh=new THREE.Mesh(g,material);scene.add(mesh);
- g.boundingBox.getCenter(center);const dim=g.boundingBox.getSize(new THREE.Vector3());size=Math.max(dim.x,dim.y,dim.z);view([0.45,0.55,1]);
+ g.boundingBox.getCenter(center);const dim=g.boundingBox.getSize(new THREE.Vector3());size=Math.max(dim.x,dim.y,dim.z);if(first)view([0.45,0.55,1]);
  return [dim.x,dim.y,dim.z].map(v=>v.toFixed(2)).join(" × ");
 }
 async function api(path,options){const r=await fetch(path,options);const j=await r.json();if(!r.ok)throw Error(typeof j.detail==="string"?j.detail:JSON.stringify(j.detail));return j;}
 function downloads(on){$("stl").disabled=$("blend").disabled=!on;}
-function invalidate(){files=null;downloads(false);if(!busy)$("message").textContent="Parâmetros alterados. Gere novamente para atualizar a prévia e exportar.";}
-$("form").addEventListener("input",invalidate);$("form").addEventListener("reset",invalidate);
-$("form").onsubmit=async e=>{
- e.preventDefault();if(busy)return;busy=true;files=null;downloads(false);$("generate").disabled=true;
- const values=Object.fromEntries(Object.keys(fields).map(k=>[k,Number($("p-"+k).value)]));
- const inputs=Array.from($("form").querySelectorAll("input,button"));inputs.forEach(i=>i.disabled=true);
- $("message").textContent="Gerando geometria no Blender…";
- try{const j=await api("/api/frame/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(values)});
- const dims=showStl(j.stl);files=j;downloads(true);$("message").textContent="Frente gerada • dimensões externas X × Y × Z: "+dims+" mm. Protótipo experimental; ainda sem validação mecânica ou óptica.";
- }catch(err){$("message").textContent=err.message;}
- finally{busy=false;inputs.forEach(i=>i.disabled=false);}
+const guides={
+ a:"A: largura horizontal de cada aro, medida na raiz do canal.",
+ b:"B: altura vertical de cada aro, medida na raiz do canal.",
+ dbl:"DBL: distância horizontal entre as extremidades nasais nominais dos contornos.",
+ rim:"Largura do material ao redor de cada lente.",
+ depth:"Profundidade da frente no eixo Z, antes da curvatura.",
+ groove:"Profundidade radial do canal interno em V (região interna dos aros).",
+ "groove-height":"Altura do canal em V no eixo Z (região interna dos aros).",
+ "bridge-height":"Altura vertical da ponte que une os aros.",
+ "bridge-y":"Posição vertical da ponte: valores maiores deslocam a ponte para cima.",
+ sag:"Flecha frontal: diferença de Z entre o centro e a extremidade externa nominal dos aros. Use a vista superior. Não é curva base da lente.",
+ shape:"Formato dos dois aros: 2 = elipse; valores maiores aproximam o contorno de um retângulo arredondado.",
+ rounding:"Arredondamento das bordas externas dos aros.",
+ lug:"Comprimento das extensões laterais (talões), ainda sem encaixe de dobradiça."
 };
+let guideKey=null,guideLines=null;
+function values(){return Object.fromEntries(Object.keys(fields).map(k=>[k,Number($("p-"+k).value)]));}
+function clearGuide(){if(guideLines){scene.remove(guideLines);guideLines.geometry.dispose();guideLines.material.dispose();guideLines=null;}}
+function highlight(key){
+ guideKey=key;clearGuide();$("guide").textContent=guides[key]||"Passe o mouse ou selecione um parâmetro para localizar sua região.";
+ if(!mesh||!lastValues||!key)return;
+ const p=lastValues,c=(p.a+p.dbl)/2,span=c+p.a/2+p.rim,pts=[];
+ const z=(x)=>p.sag*(x/span)**2;
+ function line(x1,y1,z1,x2,y2,z2){pts.push(x1,y1,z1,x2,y2,z2);}
+ function contour(rx,ry,level){for(const side of [-1,1]){let prev=null;for(let i=0;i<=120;i++){const t=i*Math.PI*2/120,cs=Math.cos(t),sn=Math.sin(t),x=side*c+Math.sign(cs)*Math.abs(cs)**(2/p.shape)*rx,y=Math.sign(sn)*Math.abs(sn)**(2/p.shape)*ry;const q=[x,y,level+z(x)];if(prev)line(...prev,...q);prev=q;}}}
+ const top=(x)=>p.depth+z(x)+0.2;
+ if(key==="a"||key==="b"){
+ for(const side of [-1,1]){const x=side*c;
+ if(key==="a"){const y=-p.b/2-p.rim-5;line(x-p.a/2,y,top(x-p.a/2),x+p.a/2,y,top(x+p.a/2));for(const u of [x-p.a/2,x+p.a/2])line(u,y-2,top(u),u,y+2,top(u));}
+ else{const u=x+side*(p.a/2+p.rim+5);line(u,-p.b/2,top(u),u,p.b/2,top(u));for(const y of [-p.b/2,p.b/2])line(u-2,y,top(u),u+2,y,top(u));}}}
+ else if(key==="dbl"){const y=-p.b/2-p.rim-5;line(-p.dbl/2,y,top(-p.dbl/2),p.dbl/2,y,top(p.dbl/2));for(const x of [-p.dbl/2,p.dbl/2])line(x,y-2,top(x),x,y+2,top(x));}
+ else if(key.startsWith("bridge")){const y=p["bridge-y"],h=p["bridge-height"]/2,edge=c-(p.a/2+p.rim)*Math.pow(Math.max(0,1-Math.pow(Math.abs(y)/(p.b/2+p.rim),p.shape)),1/p.shape)+2;for(const v of [y-h,y+h])line(-edge,v,top(-edge),edge,v,top(edge));for(const x of [-edge,edge])line(x,y-h,top(x),x,y+h,top(x));}
+ else if(key==="sag"){for(let i=0;i<100;i++){const x=-span+2*span*i/100,u=x+2*span/100;line(x,0,top(x),u,0,top(u));}line(-span,0,p.depth,span,0,p.depth);line(span,0,p.depth,span,0,top(span));}
+ else if(key==="lug"){for(const side of [-1,1]){const x=side*span,u=side*(span+p.lug);line(x,0,top(x),u,0,top(u));line(u,-3,top(u),u,3,top(u));}}
+ else if(key==="depth"){const x=span+5;line(x,0,z(span),x,0,p.depth+z(span));for(const q of [z(span),p.depth+z(span)])line(x-2,0,q,x+2,0,q);}
+ else if(key.startsWith("groove")){contour(p.a/2,p.b/2,p.depth/2);contour(p.a/2-p.groove,p.b/2-p.groove,(p.depth+p["groove-height"])/2);}
+ else{contour(p.a/2+p.rim,p.b/2+p.rim,p.depth+0.2);if(key==="rim"||key==="shape")contour(p.a/2-p.groove,p.b/2-p.groove,p.depth+0.2);}
+ if(pts.length){const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(pts,3));guideLines=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0xffbe55,depthTest:false}));guideLines.renderOrder=10;scene.add(guideLines);}
+}
+function schedule(){clearTimeout(timer);if(available&&$("auto").checked&&$("form").checkValidity())timer=setTimeout(()=>run(),450);}
+function invalidate(){revision++;files=null;downloads(false);$("message").textContent="Parâmetros alterados; prévia anterior até a nova geração.";schedule();}
+$("form").addEventListener("input",e=>{if(e.target.id.startsWith("p-"))invalidate();});
+$("form").addEventListener("reset",()=>setTimeout(invalidate,0));
+$("auto").onchange=()=>{if($("auto").checked&&!files)schedule();else{clearTimeout(timer);queued=false;}};
+async function run(){
+ clearTimeout(timer);if(!available||!$("form").checkValidity())return;
+ if(busy){queued=true;return;}busy=true;queued=false;files=null;downloads(false);$("generate").disabled=true;
+ const rev=revision,p=values();$("message").textContent="Atualizando geometria no Blender…";
+ try{const j=await api("/api/frame/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(p)});
+ if(rev===revision){const dims=showStl(j.stl);lastValues=p;highlight(guideKey);files=j;downloads(true);$("message").textContent="Frente gerada • dimensões externas X × Y × Z: "+dims+" mm • Flecha nominal: "+p.sag+" mm. Protótipo experimental.";}}
+ catch(err){if(rev===revision)$("message").textContent=err.message;}
+ finally{busy=false;$("generate").disabled=!available;if(queued&&$("auto").checked)schedule();}
+}
+$("form").onsubmit=e=>{e.preventDefault();run();};
 for(const type of ["stl","blend"])$(type).onclick=()=>{if(!files)return;const url=URL.createObjectURL(new Blob([bytes(files[type])],{type:"application/octet-stream"}));const a=document.createElement("a");a.href=url;a.download="SurfaceLab_frente."+type;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
-try{const j=await api("/api/frame/status");fields=j.fields;for(const [k,[def,min,max]] of Object.entries(fields)){const [label,group,step]=labels[k];const l=document.createElement("label");l.textContent=label;const i=document.createElement("input");i.type="number";i.id="p-"+k;i.min=min;i.max=max;i.step=step;i.defaultValue=def;i.required=true;l.append(i);$(group).append(l);}
- $("generate").disabled=!j.available;$("message").textContent=j.available?"Blender localizado. Clique em Gerar armação.":"Blender não localizado. Instale-o ou configure SURFACELAB_BLENDER.";
+try{const j=await api("/api/frame/status");fields=j.fields;for(const [k,[def,min,max]] of Object.entries(fields)){const [label,group,step]=labels[k];const l=document.createElement("label");l.textContent=label;const i=document.createElement("input");i.type="number";i.id="p-"+k;i.min=min;i.max=max;i.step=step;i.defaultValue=def;i.required=true;l.append(i);$(group).append(l);l.addEventListener("mouseenter",()=>highlight(k));i.addEventListener("focus",()=>highlight(k));i.addEventListener("focus",()=>{if(k==="sag")view([0,-1,0]);});}
+ available=j.available;$("generate").disabled=!j.available;$("message").textContent=j.available?"Blender localizado. Clique em Gerar armação.":"Blender não localizado. Instale-o ou configure SURFACELAB_BLENDER.";if(available)schedule();
 }catch(e){$("message").textContent=e.message;}
