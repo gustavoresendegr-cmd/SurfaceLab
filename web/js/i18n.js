@@ -3,6 +3,10 @@
 // (native title) and data-i18n-placeholder. Dynamic text calls t("key", {vars}).
 
 const DE = {
+  "brand.tag": "Jenseits flacher Schichten",
+  "about.title": "Über",
+  "about.origin": "SurfaceLab ist eine modifizierte Version von Impasto (14.12.2026).",
+  "about.source": "SurfaceLab-Quellcode",
   "btn.amsSync": "AMS SYNCHRONISIEREN",
   "btn.export3mf": "EXPORT .GCODE.3MF",
   "app.title": "SurfaceLab",
@@ -485,6 +489,10 @@ const DE = {
 };
 
 const EN = {
+  "brand.tag": "Beyond flat layers",
+  "about.title": "About",
+  "about.origin": "SurfaceLab is a modified version of Impasto (2026-12-14).",
+  "about.source": "SurfaceLab source code",
   "btn.amsSync": "AMS SYNC",
   "btn.export3mf": "EXPORT .GCODE.3MF",
   "app.title": "SurfaceLab",
@@ -967,6 +975,10 @@ const EN = {
 };
 
 const PT_BR = {
+  "brand.tag": "Além das camadas planas",
+  "about.title": "Sobre",
+  "about.origin": "SurfaceLab é uma versão modificada do Impasto (14/12/2026).",
+  "about.source": "Código-fonte SurfaceLab",
   "btn.amsSync": "SINCRONIZAR AMS",
   "btn.export3mf": "EXPORTAR .GCODE.3MF",
   "app.title": "SurfaceLab",
@@ -1056,7 +1068,7 @@ const PT_BR = {
   "variant.delete": "Excluir",
   "sec.collision": "COLISÕES",
   "label.head": "Cabeçote",
-  "head.off": "desativado (sem verificação)",
+  "head.off": "Sem verificação",
   "coll.none": "Nenhuma colisão detectada.",
   "coll.info": "<b>{n} movimentos com colisão</b> ({extrusion} deles com extrusão) · profundidade máx. {d} mm · {names}",
   "sec.filaments": "FILAMENTOS",
