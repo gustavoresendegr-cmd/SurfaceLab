@@ -350,10 +350,32 @@ function renderGenStats() {
 }
 
 // ------------------------------------------------------------------ print head / collision check
-function defaultHead(nozzle) {
-  if (nozzle >= 0.75) return "bambu-a1-mini-nozzle-08";
-  if (nozzle >= 0.55) return "bambu-a1-mini-nozzle-06";
-  return "bambu-a1-mini";
+function defaultHead(nozzle, printer) {
+  const model = String(printer || "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (!["bambu lab a1", "bambu lab a1 mini"].includes(model)) return "";
+  const n = Number(nozzle);
+  if (![0.4, 0.6, 0.8].some(v => Math.abs(v - n) < 0.001)) return "";
+  const base = model === "bambu lab a1" ? "bambu-a1" : "bambu-a1-mini";
+  const id = base + (n > 0.7 ? "-nozzle-08" : n > 0.5 ? "-nozzle-06" : "");
+  if (app.heads?.some(h => h.id === id)) return id;
+  const prefix = model + " (";
+  const matches = (app.heads || []).filter(h => {
+    const name = h.name.toLowerCase();
+    return name.startsWith(prefix) && name.includes("stock hotend") &&
+      (n > 0.5 ? name.includes(n.toFixed(1) + " mm nozzle") : !name.includes("mm nozzle"));
+  });
+  return matches.length === 1 ? matches[0].id : "";
+}
+function headLabel(name) {
+  if (getLang() !== "pt-BR") return name;
+  return name.replace(/([0-9]+\.[0-9]+) mm nozzle/g, (_, n) => "bico " + n.replace(".", ",") + " mm")
+    .replace(/stock quick-swap hotends/gi, "hotends originais de troca rápida")
+    .replace(/stock quick-swap hotend/gi, "hotend original de troca rápida")
+    .replace(/stock hotend/gi, "hotend original")
+    .replace(/segmented ducts/gi, "dutos segmentados")
+    .replace(/without part cooling fan/gi, "sem ventilador de resfriamento da peça")
+    .replace(/both nozzles/gi, "ambos os bicos")
+    .replace(/series toolhead/gi, "cabeçote da série");
 }
 async function loadHeads() {
   const sel = $("headSel");
@@ -361,7 +383,7 @@ async function loadHeads() {
   try { list = await (await api("/api/heads")).json(); } catch { return; }
   list.sort((a, b) => a.name.localeCompare(b.name, getLang()));
   sel.innerHTML = `<option value="">${esc(t("head.off"))}</option>` +
-    list.map(h => `<option value="${esc(h.id)}">${esc(h.name)}</option>`).join("");
+    list.map(h => `<option value="${esc(h.id)}">${esc(headLabel(h.name))}</option>`).join("");
   app.heads = list;
   sel.value = app.head || "";
 }
@@ -381,7 +403,7 @@ async function applyHead(id, persist = true) {
 }
 function selectHeadForJob() {
   const stored = localStorage.getItem(headKey()) ?? lsOld(`head.${app.meta?.printer || ""}.${app.meta?.nozzle || ""}`);
-  const id = stored === "off" ? "" : (stored || defaultHead(app.meta?.nozzle || 0.4));
+  const id = stored === "off" ? "" : (app.heads?.some(h => h.id === stored) ? stored : defaultHead(app.meta?.nozzle, app.meta?.printer));
   return applyHead(id, false);
 }
 $("headSel").onchange = (e) => { applyHead(e.target.value); markStale(); };
@@ -399,6 +421,7 @@ function showCollisions(coll) {
 }
 
 function markStale() {
+  syncPrintProfile();
   if (app.gen && !app.genStale) {
     app.genStale = true;
     v3.clear("gcode"); v3.clear("travel"); v3.clear("marker"); v3.clear("coll"); v3.clear("cuts"); v3.clear("unreach");
@@ -941,11 +964,30 @@ function slider(val, min, max, step, onchange, fmt = (v) => v) {
   wrap.style.cssText = "display:flex;flex:1;gap:6px;align-items:center";
   const i = document.createElement("input"); i.type = "range"; i.min = min; i.max = max; i.step = step; i.value = val;
   i.style.flex = "1";
-  const v = document.createElement("span"); v.className = "val"; v.textContent = fmt(+val);
+  const v = document.createElement("input"); v.type = "text"; v.inputMode = "decimal";
+  v.className = "val"; v.style.cssText = "width:78px;min-width:0;flex:0 0 78px;text-align:right;padding:3px 4px";
+  v.value = fmt(+i.value); v.title = profileText("Clique para editar o valor", "Click to edit value", "Wert bearbeiten");
+  v.setAttribute("aria-label", v.title);
   let pushed = false;
   i.addEventListener("pointerdown", () => { app.pushUndo(); pushed = true; });
-  i.addEventListener("input", () => { v.textContent = fmt(+i.value); onchange(+i.value, true); });
+  i.addEventListener("keydown", e => { if (!pushed && ["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End","PageUp","PageDown"].includes(e.key)) { app.pushUndo(); pushed = true; } });
+  i.addEventListener("input", () => { v.value = fmt(+i.value); onchange(+i.value, true); });
   i.addEventListener("change", () => { onchange(+i.value, false); pushed = false; });
+  v.addEventListener("focus", () => { v.value = i.value; v.select(); });
+  v.addEventListener("keydown", e => {
+    e.stopPropagation();
+    if (e.key === "Enter") { e.preventDefault(); v.blur(); }
+    if (e.key === "Escape") { v.value = i.value; v.blur(); }
+  });
+  v.addEventListener("blur", () => {
+    const raw = v.value.trim().replace(",", ".");
+    if (raw && Number.isFinite(Number(raw))) {
+      const old = +i.value;
+      i.value = String(Math.max(min, Math.min(max, Number(raw))));
+      if (+i.value !== old) { app.pushUndo(); onchange(+i.value, false); }
+    }
+    v.value = fmt(+i.value);
+  });
   wrap.append(i, v);
   return wrap;
 }
@@ -1011,6 +1053,7 @@ function syncTfFields() {
 }
 
 function renderProps() {
+  syncPrintProfile();
   P.innerHTML = "";
   tfFields = null;
   const el = app.selected();
@@ -1312,16 +1355,40 @@ function applyPrintProfile(kind) {
   saveDesign();
   toast(profileText("Parâmetros alterados. Gere novamente e confira as trajetórias.", "Parameters changed. Regenerate and inspect toolpaths.", "Parameter geändert. Neu generieren und Bahnen prüfen."));
 }
+function currentPrintProfile() {
+  const matches = (obj, expected) => Object.entries(expected).every(([k,v]) =>
+    typeof v === "number" ? Number.isFinite(obj?.[k]) && Math.abs(obj[k]-v)<1e-8 : obj?.[k] === v);
+  const el = app.selected();
+  const fill = !el || (["text","svg","image"].includes(el.type) && matches(el.props, {
+    ...TEXT_FILL, [el.type === "svg" ? "stroke" : "contour"]: true
+  }));
+  if (matches(app.params, TEXT_PRINT) && fill && matches(app.params, Object.fromEntries(Object.entries(app.meta?.defaults || {}).filter(([k]) => !(k in TEXT_PRINT))))) return "text";
+  if (app.meta?.defaults && matches(app.params, app.meta.defaults)) return "default";
+  return "custom";
+}
+function syncPrintProfile() {
+  const picker = $("printProfile");
+  if (picker) picker.value = currentPrintProfile();
+}
 function renderPrintProfiles(main) {
   if (!app.meta || !app.surf) return;
   const choices = {
-    "": profileText("Escolher perfil…", "Choose preset…", "Profil wählen…"),
+    custom: profileText("Personalizado", "Custom", "Benutzerdefiniert"),
     text: profileText("Textos e logotipos (experimental)", "Text and logos (experimental)", "Text und Logos (experimentell)"),
     default: profileText("Restaurar parâmetros de impressão", "Restore print defaults", "Druckparameter zurücksetzen"),
   };
-  const picker = select(choices, "", () => {});
-  picker.onchange = () => { const kind = picker.value; picker.value = ""; if (kind) applyPrintProfile(kind); };
-  main.append(row(profileText("Perfil", "Preset", "Profil"), picker));
+  const picker = select(choices, currentPrintProfile(), () => {});
+  picker.id = "printProfile";
+  picker.onchange = () => {
+    const kind = picker.value;
+    if (kind !== "custom") applyPrintProfile(kind);
+    syncPrintProfile();
+  };
+  const apply = document.createElement("button");
+  apply.className = "btn small";
+  apply.textContent = profileText("Aplicar perfil experimental", "Apply experimental preset", "Experimentelles Profil anwenden");
+  apply.onclick = () => { applyPrintProfile("text"); syncPrintProfile(); };
+  main.append(row(profileText("Perfil", "Preset", "Profil"), picker), apply);
   main.append(hint(profileText("Experimental: A1 / PLA / 0,4 mm. Aplica parâmetros globais e preenchimento do elemento selecionado. Restaurar redefine apenas a impressão. Valide antes de imprimir.", "Experimental: A1 / PLA / 0.4 mm. Applies global parameters and selected element fill. Restore resets print settings only. Validate before printing.", "Experimentell: A1 / PLA / 0,4 mm. Ändert globale Parameter und Füllung des gewählten Elements. Zurücksetzen betrifft nur Druckparameter. Vor Druck prüfen.")));
 }
 function renderParams() {
