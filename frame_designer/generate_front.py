@@ -14,7 +14,7 @@ def args():
     p.add_argument("--output", required=True)
     for name, default in [("a",52),("b",40),("dbl",18),("rim",3.5),
                           ("depth",4.5),("groove",0.65),("groove-height",1.5),
-                          ("bridge-height",5),("bridge-y",8),("sag",2),("base",-1),("face-form",0),("shape",3),("rounding",0.45),("lug",3)]:
+                          ("bridge-height",5),("bridge-y",8),("sag",2),("base",-1),("face-form",0),("shape",3),("rounding",0.45),("lug",3),("lug-y",0),("lug-height",6)]:
         p.add_argument("--"+name, type=float, default=default)
     return p.parse_args(sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else [])
 
@@ -22,7 +22,7 @@ def check(p):
     ranges = {"a":(40,65),"b":(25,55),"dbl":(12,26),"rim":(2.5,6),
               "depth":(3,7),"groove":(0.2,1),"groove_height":(0.6,2.5),
               "bridge_height":(3,8),"bridge_y":(-10,14),"sag":(0,5),"base":(-1,10),"face_form":(0,20),"shape":(2,4),
-              "rounding":(0,0.8),"lug":(0,6)}
+              "rounding":(0,0.8),"lug":(0,6),"lug_y":(-22,22),"lug_height":(3,10)}
     for k,(lo,hi) in ranges.items():
         v=getattr(p,k)
         if not math.isfinite(v) or not lo<=v<=hi:
@@ -113,14 +113,30 @@ def bridge(p, center):
     return obj
 
 def lug(p,center,side):
-    # Solid endpiece blank; no hinge hole until hardware is specified.
-    x=side*(center+p.a/2+p.rim+p.lug/2-0.9)
-    bpy.ops.mesh.primitive_cube_add(size=1,location=(x,0,p.depth/2))
+    # Solid endpiece blank; vertical position measured from the boxing centre.
+    y0=p.lug_y-p.lug_height/2
+    y1=p.lug_y+p.lug_height/2
+    if max(abs(y0),abs(y1))>=p.b/2:
+        raise ValueError("Charneira fora da altura útil do aro. Ajuste a posição ou altura.")
+    def edge(y,rx,ry):
+        return center+rx*(1-(abs(y)/ry)**p.shape)**(1/p.shape)
+    # Follow the local outer contour, not the widest point of the frame.
+    # A constant inner edge must overlap the rim without invading the lens seat.
+    ys=[y0,y1,p.lug_y]+([0] if y0<=0<=y1 else [])
+    inner=max(edge(y,p.a/2,p.b/2) for y in ys)
+    outer_min=min(edge(y,p.a/2+p.rim,p.b/2+p.rim) for y in ys)
+    outer_max=max(edge(y,p.a/2+p.rim,p.b/2+p.rim) for y in ys)
+    if outer_min-inner<0.7:
+        raise ValueError("Charneira não cabe nesta posição sem invadir o canal. Reduza a altura ou aproxime do centro.")
+    start=(inner+outer_min)/2
+    end=outer_max+p.lug
+    bpy.ops.mesh.primitive_cube_add(size=1,location=(side*(start+end)/2,p.lug_y,p.depth/2))
     obj=bpy.context.object
-    obj.dimensions=(p.lug+1.8, min(6,p.b/4),p.depth-0.4)
+    obj.name="Charneira - base sólida"
+    obj.dimensions=(end-start,p.lug_height,p.depth-0.4)
     bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
-    mod=obj.modifiers.new("Talão arredondado","BEVEL")
-    mod.width=0.45
+    mod=obj.modifiers.new("Charneira arredondada","BEVEL")
+    mod.width=min(0.35,(outer_min-inner)/5)
     mod.segments=4
     bpy.ops.object.modifier_apply(modifier=mod.name)
     return obj
