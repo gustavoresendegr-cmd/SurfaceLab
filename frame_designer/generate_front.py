@@ -14,14 +14,15 @@ def args():
     p.add_argument("--output", required=True)
     for name, default in [("a",52),("b",40),("dbl",18),("rim",3.5),
                           ("depth",4.5),("groove",0.65),("groove-height",1.5),
-                          ("bridge-height",5),("bridge-y",8),("sag",2),("shape",3)]:
+                          ("bridge-height",5),("bridge-y",8),("sag",2),("shape",3),("rounding",0.45),("lug",3)]:
         p.add_argument("--"+name, type=float, default=default)
     return p.parse_args(sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else [])
 
 def check(p):
     ranges = {"a":(40,65),"b":(25,55),"dbl":(12,26),"rim":(2.5,6),
               "depth":(3,7),"groove":(0.2,1),"groove_height":(0.6,2.5),
-              "bridge_height":(3,8),"bridge_y":(-10,14),"sag":(0,5),"shape":(2,4)}
+              "bridge_height":(3,8),"bridge_y":(-10,14),"sag":(0,5),"shape":(2,4),
+              "rounding":(0,0.8),"lug":(0,6)}
     for k,(lo,hi) in ranges.items():
         v=getattr(p,k)
         if not math.isfinite(v) or not lo<=v<=hi:
@@ -39,9 +40,18 @@ def make_ring(p, center, name, n=192):
     a,b=p.a/2,p.b/2
     d,g,h=p.depth,p.groove,p.groove_height
     # Traverse closed radial cross-section: inner opening, V seat, outer wall.
+    r=min(p.rounding,(d-h)/4,p.rim/3)
     profile=[(a-g,b-g,0),(a-g,b-g,(d-h)/2),(a,b,d/2),
-             (a-g,b-g,(d+h)/2),(a-g,b-g,d),
-             (a+p.rim,b+p.rim,d),(a+p.rim,b+p.rim,0)]
+             (a-g,b-g,(d+h)/2),(a-g,b-g,d)]
+    if r>0:
+        for i in range(5):
+            t=math.pi/2*(1-i/4)
+            profile.append((a+p.rim-r+r*math.cos(t),b+p.rim-r+r*math.cos(t),d-r+r*math.sin(t)))
+        for i in range(5):
+            t=-math.pi/2*i/4
+            profile.append((a+p.rim-r+r*math.cos(t),b+p.rim-r+r*math.cos(t),r+r*math.sin(t)))
+    else:
+        profile.extend([(a+p.rim,b+p.rim,d),(a+p.rim,b+p.rim,0)])
     verts=[]
     for rx,ry,z in profile:
         for i in range(n):
@@ -96,6 +106,23 @@ def bridge(p, center):
     obj.name="Ponte"
     obj.dimensions=(2*extent,p.bridge_height,p.depth-0.4)
     bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
+    bevel=obj.modifiers.new("Ponte arredondada","BEVEL")
+    bevel.width=min(0.7,p.bridge_height/5)
+    bevel.segments=4
+    bpy.ops.object.modifier_apply(modifier=bevel.name)
+    return obj
+
+def lug(p,center,side):
+    # Solid endpiece blank; no hinge hole until hardware is specified.
+    x=side*(center+p.a/2+p.rim+p.lug/2-0.9)
+    bpy.ops.mesh.primitive_cube_add(size=1,location=(x,0,p.depth/2))
+    obj=bpy.context.object
+    obj.dimensions=(p.lug+1.8, min(6,p.b/4),p.depth-0.4)
+    bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
+    mod=obj.modifiers.new("Talão arredondado","BEVEL")
+    mod.width=0.45
+    mod.segments=4
+    bpy.ops.object.modifier_apply(modifier=mod.name)
     return obj
 
 def validate(obj):
@@ -147,6 +174,9 @@ def main():
     connector=bridge(p,center)
     union(left,connector)
     union(left,right)
+    if p.lug>0:
+        for side in (-1,1):
+            union(left,lug(p,center,side))
     left.name="SurfaceLab - frente experimental"
     # A simple parabolic front sag; not an optical base curve or lens surface.
     span=center+p.a/2+p.rim
