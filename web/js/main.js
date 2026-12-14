@@ -1280,9 +1280,54 @@ function fileRow(label, accept, onload, name, asText = false) {
 }
 
 // ------------------------------------------------------------------ params panel
+// SurfaceLab experimental preset (2026-12-14): tested visually on A1 / PLA / 0.4 mm.
+const TEXT_PRINT = { z_offset: 0.15, flow: 1, line_width: 0.45, speed: 15, min_len: 0.1 };
+const TEXT_FILL = { fill: true, spacing: 0.37, angle: 1 };
+function profileText(pt, en, de) {
+  return getLang() === "pt-BR" ? pt : getLang() === "de" ? de : en;
+}
+function applyPrintProfile(kind) {
+  if (!app.meta || !app.surf) return;
+  const el = app.selected();
+  if (kind === "text") {
+    if (!["text", "svg", "image"].includes(el?.type)) {
+      toast(profileText("Selecione um texto, SVG ou imagem primeiro.", "Select text, SVG or image first.", "Zuerst Text, SVG oder Bild auswählen."), true);
+      return;
+    }
+    if (!/bambu.*a1$/i.test(String(app.meta.printer || "").trim()) || Math.abs(Number(app.meta.nozzle) - 0.4) > 0.001 || !app.meta.nozzle) {
+      toast(profileText("Perfil experimental restrito à Bambu Lab A1 com bico de 0,4 mm.", "Experimental profile requires Bambu Lab A1 with 0.4 mm nozzle.", "Experimentelles Profil nur für Bambu Lab A1 mit 0,4-mm-Düse."), true);
+      return;
+    }
+  }
+  app.pushUndo();
+  if (kind === "default") {
+    app.params = Object.assign({}, app.meta.defaults);
+  } else {
+    Object.assign(app.params, TEXT_PRINT);
+    Object.assign(el.props, TEXT_FILL, el.type === "svg" ? { stroke: true } : { contour: true });
+  }
+  rebuildAll();
+  renderParams();
+  renderProps();
+  saveDesign();
+  toast(profileText("Parâmetros alterados. Gere novamente e confira as trajetórias.", "Parameters changed. Regenerate and inspect toolpaths.", "Parameter geändert. Neu generieren und Bahnen prüfen."));
+}
+function renderPrintProfiles(main) {
+  if (!app.meta || !app.surf) return;
+  const choices = {
+    "": profileText("Escolher perfil…", "Choose preset…", "Profil wählen…"),
+    text: profileText("Textos e logotipos (experimental)", "Text and logos (experimental)", "Text und Logos (experimentell)"),
+    default: profileText("Restaurar parâmetros de impressão", "Restore print defaults", "Druckparameter zurücksetzen"),
+  };
+  const picker = select(choices, "", () => {});
+  picker.onchange = () => { const kind = picker.value; picker.value = ""; if (kind) applyPrintProfile(kind); };
+  main.append(row(profileText("Perfil", "Preset", "Profil"), picker));
+  main.append(hint(profileText("Experimental: A1 / PLA / 0,4 mm. Aplica parâmetros globais e preenchimento do elemento selecionado. Restaurar redefine apenas a impressão. Valide antes de imprimir.", "Experimental: A1 / PLA / 0.4 mm. Applies global parameters and selected element fill. Restore resets print settings only. Validate before printing.", "Experimentell: A1 / PLA / 0,4 mm. Ändert globale Parameter und Füllung des gewählten Elements. Zurücksetzen betrifft nur Druckparameter. Vor Druck prüfen.")));
+}
 function renderParams() {
   const main = $("params"), adv = $("paramsAdv");
   main.innerHTML = ""; adv.innerHTML = "";
+  renderPrintProfiles(main);
   for (const [k, labelKey, min, max, step, unit, f, isMain, tipKey] of PARAM_UI) {
     const v = app.params[k];
     const r = row(t(labelKey), slider(v * f, min * f, max * f, step * f, (x, live) => {
