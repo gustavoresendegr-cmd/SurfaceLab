@@ -8,7 +8,7 @@ const labels={
   groove:["Profundidade do canal (mm)","structure",0.05],"groove-height":["Altura do canal (mm)","structure",0.05],
   "bridge-height":["Altura da ponte (mm)","design",0.5],"bridge-y":["Posição vertical da ponte (mm)","design",0.5],
   sag:["Flecha personalizada (mm)","curvature",0.1],base:["Curva base nominal","curvature",0.5],"face-form":["Envolvimento facial (° por lado)","curvature",0.5],shape:["Formato: oval → retangular","design",0.1],style:["Modelo","design",1],"bridge-arch":["Arco da ponte (mm)","design",0.25],
-  rounding:["Raio externo (mm)","design",0.05],lug:["Comprimento da charneira (mm)","hinge",0.5],"lug-y":["Posição vertical (mm)","hinge",0.5],"lug-height":["Altura da charneira (mm)","hinge",0.5]
+  pads:["Apoios integrados","pads",1],"pad-height":["Altura (mm)","pads",0.5],"pad-width":["Largura (mm)","pads",0.5],"pad-depth":["Profundidade (mm)","pads",0.5],"pad-y":["Posição vertical (mm)","pads",0.5],"pad-angle":["Inclinação (°)","pads",1],"pad-round":["Arredondamento (0–1)","pads",0.1],rounding:["Raio externo (mm)","design",0.05],lug:["Comprimento da charneira (mm)","hinge",0.5],"lug-y":["Posição vertical (mm)","hinge",0.5],"lug-height":["Altura da charneira (mm)","hinge",0.5]
 };
 let fields={},files=null,busy=false,available=false,timer=null,revision=0,queued=false,lastValues=null;
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x080f1c);
@@ -19,7 +19,8 @@ scene.add(new THREE.HemisphereLight(0xffffff,0x405064,2.2));
 for(const [x,y,z,p] of [[-60,90,120,3],[90,-45,75,1.8]]){const l=new THREE.DirectionalLight(0xffffff,p);l.position.set(x,y,z);scene.add(l);}
 const material=new THREE.MeshStandardMaterial({color:0x33a8c9,roughness:0.5,metalness:0.05});
 let mesh=null,center=new THREE.Vector3(),size=140;
-function view(dir){camera.up.set(0,Math.abs(dir[1])===1?0:1,Math.abs(dir[1])===1?1:0);camera.position.copy(center).add(new THREE.Vector3(...dir).normalize().multiplyScalar(size*2.2));controls.target.copy(center);controls.update();}
+function view(dir){camera.up.set(0,Math.abs(dir[1])===1?0:1,Math.abs(dir[1])===1?1:0);const f=Math.tan(camera.fov*Math.PI/360),aspect=Math.max(.2,camera.aspect);const box=mesh?.geometry.boundingBox,dim=box?box.getSize(new THREE.Vector3()):new THREE.Vector3(size,size*.35,10);const frontal=Math.abs(dir[2])===1,top=Math.abs(dir[1])===1;const w=Math.abs(dir[0])===1?dim.z:dim.x,h=top?dim.z:dim.y;const distance=(frontal||top||Math.abs(dir[0])===1)?Math.max(w/(2*f*aspect),h/(2*f))*1.23+dim.z/2:size/(2*f*Math.min(1,aspect))*1.2;camera.position.copy(center).add(new THREE.Vector3(...dir).normalize().multiplyScalar(distance));controls.target.copy(center);controls.update();}
+$("fit").onclick=()=>view(camera.position.clone().sub(controls.target).normalize().toArray());$("rear").onclick=()=>view([0,0,-1]);$("frameColor").oninput=e=>material.color.set(e.target.value);
 $("topView").onclick=()=>view([0,-1,0]);$("front").onclick=()=>view([0,0,1]);$("side").onclick=()=>view([1,0,0]);$("iso").onclick=()=>view([0.6,0.6,1]);view([0.6,0.6,1]);
 new ResizeObserver(()=>{const {clientWidth:w,clientHeight:h}=$("viewport");if(w&&h){renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}}).observe($("viewport"));
 renderer.setAnimationLoop(()=>{controls.update();renderer.render(scene,camera);});
@@ -39,6 +40,8 @@ function showStl(b64){
 async function api(path,options){const r=await fetch(path,options);const j=await r.json();if(!r.ok)throw Error(typeof j.detail==="string"?j.detail:JSON.stringify(j.detail));return j;}
 function downloads(on){$("stl").disabled=$("blend").disabled=!on;}
 const guides={
+ pads:"Apoios integrados na face traseira junto ao nariz.",
+ "pad-height":"Extensão vertical do apoio nasal.", "pad-width":"Largura em direção ao nariz, limitada pelo espaço disponível.", "pad-depth":"Projeção traseira do apoio.", "pad-y":"Posição vertical do centro do apoio.", "pad-angle":"Variação da projeção traseira ao longo da altura.", "pad-round":"Perfil de afunilamento dos extremos do apoio.",
  "variable-rim":"Escolha largura uniforme ou independente por região.",
  "rim-top":"Largura acima da abertura, sem alterar o contorno interno.",
  "rim-bottom":"Largura abaixo da abertura.",
@@ -149,6 +152,9 @@ function highlight(key){
   else{const t=w+side*3;line(t,0,level(w,0),t,y,level(w,y));line(x,y,level(x,y),t,y,level(w,y));line(t-1,0,level(w,0),t+1,0,level(w,0));}
  }
  }
+ else if(key==="pads"||key.startsWith("pad-")){
+ if(p.pads){for(const side of [-1,1]){let prev=null;for(let i=0;i<=40;i++){const t=i/40,y=p["pad-y"]+p["pad-height"]*(t-.5),outer=c-outerEdge(p,y,false),inner=c-profileEdge(y,p.a/2,p.b/2,p),anchor=outer+.48*(inner-outer),reach=Math.min(p["pad-width"],Math.max(.2,anchor-.6)),taper=Math.sin(Math.PI*t)**(.5+1.5*p["pad-round"]),x=side*(anchor-reach*taper/2),depth=Math.max(.3,p["pad-depth"]+Math.tan(p["pad-angle"]*Math.PI/180)*(y-p["pad-y"])),q=[x,y,z(x,y)-depth*taper-.15];if(prev)line(...prev,...q);prev=q;}}}
+ }
  else if(key==="depth"){const x=span+5;line(x,0,z(span),x,0,p.depth+z(span));for(const q of [z(span),p.depth+z(span)])line(x-2,0,q,x+2,0,q);}
  else if(key.startsWith("groove")){contour(p.a/2,p.b/2,p.depth/2);contour(p.a/2-p.groove,p.b/2-p.groove,(p.depth+p["groove-height"])/2);}
  else{
@@ -161,7 +167,7 @@ function highlight(key){
  if(pts.length){const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(pts,3));guideLines=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0xffbe55,depthTest:false}));guideLines.renderOrder=10;scene.add(guideLines);}
 }
 function schedule(){clearTimeout(timer);if(available&&$("auto").checked&&$("form").checkValidity())timer=setTimeout(()=>run(),450);}
-function syncCurve(){const vr=Number($("p-variable-rim").value)===1;for(const k of ["rim","rim-top","rim-bottom","rim-nasal","rim-temporal"]){const el=$("p-"+k),hide=k==="rim"?vr:!vr;el.closest("label").hidden=hide;el.disabled=hide;}const st=Number($("p-style").value);$("p-shape").closest("label").hidden=st!==0;$("p-shape").disabled=st!==0;const b=Number($("p-base").value);$("p-sag").closest("label").hidden=b>=0;$("p-sag").disabled=b>=0;$("p-face-form").closest("label").hidden=b<0;$("p-face-form").disabled=b<0;$("curveInfo").textContent=b<0?"Modo parabólico anterior":b===0?"Raio de referência: infinito":"Raio de referência: "+(530/b).toFixed(2).replace(".",",")+" mm (n = 1,530)";}
+function syncCurve(){const enabled=Number($("p-pads").value)===1;for(const k of ["pad-height","pad-width","pad-depth","pad-y","pad-angle","pad-round"]){const el=$("p-"+k);el.disabled=!enabled;el.closest("label").hidden=!enabled;}const vr=Number($("p-variable-rim").value)===1;for(const k of ["rim","rim-top","rim-bottom","rim-nasal","rim-temporal"]){const el=$("p-"+k),hide=k==="rim"?vr:!vr;el.closest("label").hidden=hide;el.disabled=hide;}const st=Number($("p-style").value);$("p-shape").closest("label").hidden=st!==0;$("p-shape").disabled=st!==0;const b=Number($("p-base").value);$("p-sag").closest("label").hidden=b>=0;$("p-sag").disabled=b>=0;$("p-face-form").closest("label").hidden=b<0;$("p-face-form").disabled=b<0;$("curveInfo").textContent=b<0?"Modo parabólico anterior":b===0?"Raio de referência: infinito":"Raio de referência: "+(530/b).toFixed(2).replace(".",",")+" mm (n = 1,530)";}
 function markErrors(keys=[]){for(const k of Object.keys(fields))$("p-"+k).classList.toggle("frame-invalid",keys.includes(k));}
 function syncLimits(){const p=values();for(const [key,height] of [["bridge-y","bridge-height"],["lug-y","lug-height"]]){const el=$("p-"+key),[_,lo,hi]=fields[key],lim=Math.max(0,Math.floor((p.b/2-p[height]/2-0.01)*2)/2);el.min=Math.max(lo,-lim);el.max=Math.min(hi,lim);el.classList.toggle("frame-invalid",!el.validity.valid);}}
 function invalidate(){syncED();syncCurve();markErrors();syncLimits();revision++;files=null;downloads(false);$("message").textContent="Parâmetros alterados; prévia anterior até a nova geração.";if(!$("form").checkValidity())$("message").textContent="Ajuste os campos destacados ou os limites indicados no controle. O último modelo válido permanece visível.";schedule();}
@@ -174,15 +180,33 @@ async function run(){
  const rev=revision,p=values();$("message").textContent="Atualizando geometria no Blender…";
  try{const j=await api("/api/frame/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(p)});
  if(rev===revision){const dims=showStl(j.stl);lastValues=p;highlight(guideKey);files=j;downloads(true);$("message").textContent="Frente gerada • dimensões externas X × Y × Z: "+dims+" mm • "+(p.base<0?"Flecha personalizada: "+p.sag+" mm":"Base "+p.base+" • Envolvimento: "+p["face-form"]+"° por lado")+". Protótipo experimental.";}}
- catch(err){if(rev===revision){const msg=err.message;markErrors(/Ponte:/.test(msg)?["bridge-y","bridge-height"]:/Charneira:/.test(msg)?["lug-y","lug-height"]:/Canal/.test(msg)?["groove","groove-height","depth"]:[]);$("message").textContent=msg+" • Último modelo válido mantido; exportação bloqueada.";}}
+ catch(err){if(rev===revision){const msg=err.message;markErrors(/Apoio nasal:/.test(msg)?["pad-height","pad-width","pad-y"]: /Ponte:/.test(msg)?["bridge-y","bridge-height"]:/Charneira:/.test(msg)?["lug-y","lug-height"]:/Canal/.test(msg)?["groove","groove-height","depth"]:[]);$("message").textContent=msg+" • Último modelo válido mantido; exportação bloqueada.";}}
  finally{busy=false;$("generate").disabled=!available;if(queued&&$("auto").checked)schedule();}
 }
 $("form").onsubmit=e=>{e.preventDefault();run();};
 for(const type of ["stl","blend"])$(type).onclick=()=>{if(!files)return;const url=URL.createObjectURL(new Blob([bytes(files[type])],{type:"application/octet-stream"}));const a=document.createElement("a");a.href=url;a.download="SurfaceLab_frente."+type;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
-try{const j=await api("/api/frame/status");fields=j.fields;for(const [k,[def,min,max]] of Object.entries(fields)){const [label,group,step]=labels[k];const l=document.createElement("label");l.textContent=label;const i=document.createElement(["base","style","variable-rim"].includes(k)?"select":"input");i.id="p-"+k;
- if(k==="variable-rim"){["Uniforme","Por região"].forEach((name,v)=>{const o=document.createElement("option");o.value=v;o.textContent=name;o.defaultSelected=v===def;i.append(o);});}
+try{const j=await api("/api/frame/status");fields=j.fields;for(const [k,[def,min,max]] of Object.entries(fields)){const [label,group,step]=labels[k];const l=document.createElement("label");l.textContent=label;const i=document.createElement(["base","style","variable-rim","pads"].includes(k)?"select":"input");i.id="p-"+k;
+ if(k==="pads"){["Desativados","Integrados"].forEach((name,v)=>{const o=document.createElement("option");o.value=v;o.textContent=name;o.defaultSelected=v===def;i.append(o);});}
+ else if(k==="variable-rim"){["Uniforme","Por região"].forEach((name,v)=>{const o=document.createElement("option");o.value=v;o.textContent=name;o.defaultSelected=v===def;i.append(o);});}
  else if(k==="style"){styleNames.forEach((name,v)=>{const o=document.createElement("option");o.value=v;o.textContent=name;o.defaultSelected=v===def;i.append(o);});}
  else if(k==="base"){for(const v of [0,2,4,4.5,5,6,7,8,9,10,-1]){const o=document.createElement("option");o.value=v;o.textContent=v<0?"Personalizada (flecha)":"Base "+String(v).replace(".",",");o.defaultSelected=v===def;i.append(o);}}
- else{i.type="number";i.min=min;i.max=max;i.step=step;i.defaultValue=def;i.required=true;}l.append(i);$(group).append(l);l.addEventListener("mouseenter",()=>highlight(k));i.addEventListener("focus",()=>highlight(k));i.addEventListener("focus",()=>{if(["sag","base","face-form"].includes(k))view([0,-1,0]);});}
- syncCurve();syncLimits();syncED();$("edValue").addEventListener("focus",()=>highlight("ed"));$("edValue").closest("label").addEventListener("mouseenter",()=>highlight("ed"));available=j.available;$("generate").disabled=!j.available;$("message").textContent=j.available?"Blender localizado. Clique em Gerar armação.":"Blender não localizado. Instale-o ou configure SURFACELAB_BLENDER.";if(available)schedule();
+ else{i.type="number";i.min=min;i.max=max;i.step=step;i.defaultValue=def;i.required=true;}l.append(i);$(group).append(l);l.addEventListener("mouseenter",()=>highlight(k));i.addEventListener("focus",()=>highlight(k));i.addEventListener("focus",()=>{if(["sag","base","face-form"].includes(k))view([0,-1,0]);else if(k==="pads"||k.startsWith("pad-"))view([0,0,-1]);});}
+ syncCurve();syncLimits();syncED();$("saveProject").disabled=$("openProject").disabled=false;$("edValue").addEventListener("focus",()=>highlight("ed"));$("edValue").closest("label").addEventListener("mouseenter",()=>highlight("ed"));available=j.available;$("generate").disabled=!j.available;$("message").textContent=j.available?"Blender localizado. Clique em Gerar armação.":"Blender não localizado. Instale-o ou configure SURFACELAB_BLENDER.";if(available)schedule();
 }catch(e){$("message").textContent=e.message;}
+
+$("saveProject").onclick=()=>{
+ const data={format:"SurfaceLabFrame",version:1,params:values(),color:$("frameColor").value};
+ const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
+ const a=document.createElement("a");a.href=url;a.download="SurfaceLab_projeto.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+$("openProject").onclick=()=>$("projectFile").click();
+$("projectFile").onchange=async e=>{
+ const f=e.target.files[0];e.target.value="";if(!f)return;
+ try{if(f.size>100000)throw Error("Arquivo muito grande.");const j=JSON.parse(await f.text());
+ if(j.format!=="SurfaceLabFrame"||j.version!==1||!j.params||typeof j.params!=="object")throw Error("Projeto incompatível.");
+ const next={};for(const [k,[def,lo,hi]] of Object.entries(fields)){const v=j.params[k]??def,el=$("p-"+k);if(typeof v!=="number"||!Number.isFinite(v)||v<lo||v>hi||(el.tagName==="SELECT"&&![...el.options].some(o=>Number(o.value)===v)))throw Error("Parâmetro inválido: "+k);next[k]=v;}
+ for(const [k,v] of Object.entries(next))$("p-"+k).value=v;
+ if(/^#[0-9a-f]{6}$/i.test(j.color||"")){$("frameColor").value=j.color;material.color.set(j.color);}
+ invalidate();if(!$("auto").checked)run();
+ }catch(err){$("message").textContent=err.message;}
+};
