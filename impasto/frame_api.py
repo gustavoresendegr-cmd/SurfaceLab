@@ -19,7 +19,7 @@ FIELDS = {"a":(52,40,65),"b":(40,25,55),"dbl":(18,12,26),
           "rim":(3.5,2.5,6),"depth":(4.5,3,7),"groove":(0.65,0.2,1),
           "groove-height":(1.5,0.6,2.5),"bridge-height":(5,3,8),
           "bridge-y":(8,-10,14),"sag":(2,0,5),"base":(4,-1,10),"face-form":(0,0,20),"shape":(3,2,4),
-          "rounding":(0.45,0,0.8),"lug":(3,0,6),"lug-y":(0,-22,22),"lug-height":(6,3,10),"style":(0,0,6),"bridge-arch":(1.5,0,4),"variable-rim":(0,0,1),"rim-top":(4,2,6),"rim-bottom":(2.5,2,6),"rim-nasal":(3,2,6),"rim-temporal":(4.5,2,6)}
+          "rounding":(0.45,0,0.8),"lug":(3,0,6),"lug-y":(0,-22,22),"lug-height":(6,3,10),"style":(0,0,6),"bridge-arch":(1.5,0,4),"variable-rim":(0,0,1),"rim-top":(4,2,6),"rim-bottom":(2.5,2,6),"rim-nasal":(3,2,6),"rim-temporal":(4.5,2,6),"pads":(0,0,1),"pad-height":(12,6,18),"pad-width":(4,2,6),"pad-depth":(3,1,5),"pad-y":(-3,-15,10),"pad-angle":(12,-25,25),"pad-round":(0.8,0,1)}
 
 def local(request):
     if accounts.MULTI or not request.client or request.client.host not in ("127.0.0.1","::1"):
