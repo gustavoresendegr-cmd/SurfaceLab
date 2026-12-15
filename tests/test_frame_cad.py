@@ -1,0 +1,133 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Tests for the build123d frame generator (skipped when build123d is missing)."""
+import json
+
+import numpy as np
+import pytest
+
+pytest.importorskip("build123d")
+pytest.importorskip("shapely")
+
+from frame_cad import coupons, hinges, lenses  # noqa: E402
+from frame_cad.export import contour_params, export_all  # noqa: E402
+from frame_cad.front import FrontParams, build_front, outline_2d  # noqa: E402
+from frame_cad.render import watertight  # noqa: E402
+
+
+def _inflections(p):
+    a = np.roll(p, -1, 0) - p
+    b = p - np.roll(p, 1, 0)
+    c = a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]
+    s = np.sign(c[np.abs(c) > 1e-9])
+    return int((s != np.roll(s, 1)).sum())
+
+
+@pytest.mark.parametrize("style", sorted(lenses.PRESETS))
+def test_presets_have_exact_boxing(style):
+    p = lenses.lens_points(style, 52, 40)
+    assert np.allclose(np.ptp(p, 0), [52, 40], atol=1e-6)
+    assert np.allclose(p.min(0) + np.ptp(p, 0) / 2, 0, atol=1e-6)
+
+
+@pytest.mark.parametrize("style", sorted(lenses.PRESETS))
+def test_presets_are_smooth(style):
+    # B-spline control polygons never wobble: no change of bending direction.
+    assert _inflections(lenses.lens_points(style, 52, 40, 720)) == 0
+
+
+def test_rim_width_follows_region():
+    lens = lenses.lens_points("redondo", 50, 40, 720)
+    w = dict(top=6, bottom=2, nasal=3, temporal=4)
+    rim = lenses.rim_offset(lens, w, side=1)
+    assert rim[:, 1].max() == pytest.approx(20 + 6, abs=0.05)
+    assert rim[:, 1].min() == pytest.approx(-20 - 2, abs=0.05)
+    assert rim[:, 0].max() == pytest.approx(25 + 4, abs=0.05)
+    assert rim[:, 0].min() == pytest.approx(-25 - 3, abs=0.05)
+
+
+def test_validation_messages():
+    errs = FrontParams(a=90, depth=3.0, edge_front=2, edge_back=2).validate()
+    assert any(e.startswith("a:") for e in errs)
+    assert any("Arredondamentos" in e for e in errs)
+    assert FrontParams().validate() == []
+    with pytest.raises(ValueError):
+        build_front(FrontParams(style="inexistente"))
+
+
+def test_hinge_library():
+    lib = hinges.library()
+    assert {"sobrepor-6mm", "encaixe-ghc"} <= set(lib)
+    s = lib["sobrepor-6mm"]
+    assert s.barrel_diameter == pytest.approx(3.3)
+    assert s.min_part_height() == pytest.approx(8.0)
+    for h in lib.values():
+        for part in ("armacao", "haste"):
+            seat = h.seat(part, 0.1)
+            assert seat.is_valid and seat.volume > 0
+    # More clearance, bigger seat.
+    assert s.seat("armacao", 0.15).volume > s.seat("armacao", 0.05).volume
+
+
+def test_outline_is_one_piece_and_contains_openings():
+    poly, openings = outline_2d(FrontParams())
+    from shapely.geometry import Polygon
+    assert poly.is_valid
+    for o in openings:
+        assert poly.contains(Polygon(o))
+    # Openings sit DBL apart.
+    assert openings[0][:, 0].min() - openings[1][:, 0].max() == pytest.approx(18, abs=0.01)
+
+
+@pytest.fixture(scope="module")
+def front():
+    return build_front(FrontParams())
+
+
+def test_front_is_one_valid_solid(front):
+    part = front.part
+    assert part.is_valid
+    assert len(part.solids()) == 1
+    bb = part.bounding_box()
+    assert 130 < bb.size.X < 150
+    assert bb.size.Z == pytest.approx(5.5 + 8.0, abs=0.05)  # front + end pieces
+    assert front.notes and "provisórias" in front.notes[0]
+
+
+@pytest.mark.parametrize("style,hinge", [(s, "sobrepor-6mm") for s in sorted(lenses.PRESETS)]
+                         + [("wayfarer", "encaixe-ghc")])
+def test_every_style_prints_watertight(style, hinge):
+    r = build_front(FrontParams(style=style, hinge=hinge))
+    assert r.part.is_valid and len(r.part.solids()) == 1
+    assert r.watertight(), f"{style}/{hinge}: malha aberta ou invertida"
+
+
+def test_coupons_are_valid():
+    for key in ("sobrepor-6mm", "encaixe-ghc"):
+        c = coupons.hinge_coupon(key)
+        assert c.is_valid and len(c.solids()) == 6
+        assert watertight(c)
+        assert c.bounding_box().min.Z == pytest.approx(0, abs=1e-6)
+
+
+def test_contour_project(tmp_path):
+    lens = lenses.lens_points("panto", 50, 38, 64)
+    right = (lens + [34, 0]) * [1, -1]
+    left = right * [-1, 1]
+    outer = np.array([[-70, -25], [70, -25], [70, 25], [-70, 25]])
+    f = tmp_path / "c.json"
+    f.write_text(json.dumps({"format": "SurfaceLabContour", "version": 1, "calibrated": True,
+                             "model": {"outer": outer.tolist(), "left": left.tolist(), "right": right.tolist()}}))
+    p = contour_params(f)
+    assert p.a == pytest.approx(50, abs=0.01) and p.b == pytest.approx(38, abs=0.01)
+    assert p.dbl == pytest.approx(18, abs=0.01)
+    assert p.validate() == []
+    f.write_text(json.dumps({"format": "SurfaceLabContour", "version": 1, "calibrated": False, "model": {}}))
+    with pytest.raises(ValueError):
+        contour_params(f)
+
+
+def test_export_writes_files(tmp_path):
+    info = export_all(tmp_path, FrontParams(style="redondo", hinge=None), with_coupons=False, preview=False)
+    for name in ("frente.step", "frente.stl", "frente.3mf", "parametros.json"):
+        assert (tmp_path / name).stat().st_size > 500, name
+    assert info["frente"]["valido"]

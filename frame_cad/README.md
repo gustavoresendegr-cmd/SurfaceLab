@@ -1,0 +1,80 @@
+# frame_cad: gerador de armações com build123d
+
+Protótipo da fase 2 da proposta: a frente da armação construída como sólido
+exato (OpenCascade via [build123d](https://build123d.readthedocs.io)), sem
+Blender. Sai em STEP (abre como sólido no Fusion 360 e no Onshape), STL e 3MF.
+
+<p align="center"><img src="../docs/frame_cad/estilos.png" alt="Os cinco estilos prontos, de frente e em 3/4" width="80%"></p>
+
+## Instalação e uso
+
+```bash
+pip install -r requirements-cad.txt
+python -m frame_cad --saida saida/wayfarer
+python -m frame_cad --saida saida/gatinho --estilo gatinho --a 54 --b 42 --dbl 17
+python -m frame_cad --saida saida/encaixe --hinge encaixe-ghc
+python -m frame_cad --saida saida/foto --contorno SurfaceLab_contorno.json
+```
+
+Cada execução grava na pasta de saída:
+
+| Arquivo | Para quê |
+| --- | --- |
+| `frente.step` | Sólido editável para ajustes no Fusion 360 ou Onshape |
+| `frente.3mf`, `frente.stl` | Prontos para o Bambu Studio, com a face visível para baixo |
+| `teste_dobradica_<modelo>.3mf` | Assentos da dobradiça em 3 folgas (0,05, 0,10 e 0,15 mm); 1, 2 e 3 pontos marcam a folga |
+| `teste_aro.3mf` | Meio aro com o canal em V, para testar a lente |
+| `previa.png` | Imagem rápida de conferência |
+| `parametros.json` | Todas as medidas usadas e as observações do gerador |
+
+Todos os campos de `FrontParams` (em `front.py`) viram opções: `--rim-top 6`,
+`--depth 6`, `--blend 8` e assim por diante.
+
+## Como a forma é feita
+
+1. **Lente.** Cada estilo é um polígono de controle de uma B-spline fechada
+   (`lenses.py`). A curva nunca ondula entre os pontos, e o gerador ajusta a
+   escala para a caixa ficar exatamente A × B. Para criar um estilo, basta
+   acrescentar uma lista de pontos em `PRESETS`.
+2. **Aro.** A abertura é deslocada com largura variável: topo, base, nasal e
+   temporal, com transição suave entre elas.
+3. **Contorno.** Aros, ponte e charneiras são unidos em 2D, e todo canto
+   interno é arredondado com o raio `blend`. É isso que faz a frente parecer
+   desenhada, e não montada com blocos.
+4. **Sólido.** Extrusão, canal em V em volta de cada abertura (duas transições
+   entre a borda e a raiz do canal) e arredondamento das bordas da frente, de
+   trás e das aberturas. Se o OpenCascade recusar um raio, o gerador tenta um
+   menor e avisa em `observacoes`.
+5. **Charneira.** A região da charneira no contorno é levada para trás e
+   recebe o assento da dobradiça escolhida, na face interna.
+
+## Dobradiças
+
+A biblioteca fica em `hinges.json`. Cada modelo tem as medidas do fornecedor,
+e os campos ainda não medidos ficam listados em `provisorio`. O gerador avisa
+enquanto houver algum. Para cadastrar um modelo novo, copie uma entrada e
+troque as medidas.
+
+| Chave | Tipo | Assento |
+| --- | --- | --- |
+| `sobrepor-6mm` | Chapa com cilindro (estilo Wayfarer) | Rebaixo da aba + furos passantes para pinos |
+| `encaixe-ghc` | Duas hastes paralelas | Duas fendas na face interna |
+
+<p align="center"><img src="../docs/frame_cad/charneira.png" alt="Assento da dobradiça de sobrepor na face interna da charneira" width="49%">
+<img src="../docs/frame_cad/pecas_teste.png" alt="Peças de teste: assentos em 3 folgas e meio aro com canal" width="49%"></p>
+
+**Antes de imprimir a armação inteira:** meça com paquímetro o diâmetro e a
+posição dos furos da dobradiça de sobrepor, e a espessura e a largura das
+hastes da dobradiça de encaixe. Corrija `hinges.json`, imprima as peças de
+teste e escolha a folga que encaixa sem forçar.
+
+## Limites desta versão
+
+- A frente é plana: ainda não tem curva base nem envolvimento lateral.
+- Ainda não há hastes; a próxima etapa é a haste com o assento da outra aba.
+- O contorno vindo do editor usa a abertura direita como forma da lente; o
+  contorno externo desenhado ainda não é usado.
+- A interface web (`frame.html`) continua usando o gerador antigo do Blender.
+
+Testes: `python -m pytest tests/test_frame_cad.py` (são pulados se o build123d
+não estiver instalado).
