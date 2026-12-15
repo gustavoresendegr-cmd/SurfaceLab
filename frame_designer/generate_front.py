@@ -14,7 +14,7 @@ def args():
     p.add_argument("--output", required=True)
     for name, default in [("a",52),("b",40),("dbl",18),("rim",3.5),
                           ("depth",4.5),("groove",0.65),("groove-height",1.5),
-                          ("bridge-height",5),("bridge-y",8),("sag",2),("base",-1),("face-form",0),("shape",3),("rounding",0.45),("lug",3),("lug-y",0),("lug-height",6),("style",0),("bridge-arch",1.5)]:
+                          ("bridge-height",5),("bridge-y",8),("sag",2),("base",-1),("face-form",0),("shape",3),("rounding",0.45),("lug",3),("lug-y",0),("lug-height",6),("style",0),("bridge-arch",1.5),("variable-rim",0),("rim-top",4),("rim-bottom",2.5),("rim-nasal",3),("rim-temporal",4.5)]:
         p.add_argument("--"+name, type=float, default=default)
     return p.parse_args(sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else [])
 
@@ -22,7 +22,7 @@ def check(p):
     ranges = {"a":(40,65),"b":(25,55),"dbl":(12,26),"rim":(2.5,6),
               "depth":(3,7),"groove":(0.2,1),"groove_height":(0.6,2.5),
               "bridge_height":(3,8),"bridge_y":(-10,14),"sag":(0,5),"base":(-1,10),"face_form":(0,20),"shape":(2,4),
-              "rounding":(0,0.8),"lug":(0,6),"lug_y":(-22,22),"lug_height":(3,10),"style":(0,6),"bridge_arch":(0,4)}
+              "rounding":(0,0.8),"lug":(0,6),"lug_y":(-22,22),"lug_height":(3,10),"style":(0,6),"bridge_arch":(0,4),"variable_rim":(0,1),"rim_top":(2,6),"rim_bottom":(2,6),"rim_nasal":(2,6),"rim_temporal":(2,6)}
     for k,(lo,hi) in ranges.items():
         v=getattr(p,k)
         if not math.isfinite(v) or not lo<=v<=hi:
@@ -57,12 +57,22 @@ def xy(t, rx, ry, exponent, style=0):
     x,y=bezier(u,STYLE[int(style)][0 if s>=0 else 1])
     return math.copysign(x,c)*rx,math.copysign(y,s)*ry
 
+def rim_width(p,t,side):
+    if not p.variable_rim:
+        return p.rim
+    c,s=math.cos(t)*side,math.sin(t)
+    return c*c*(p.rim_temporal if c>=0 else p.rim_nasal)+s*s*(p.rim_top if s>=0 else p.rim_bottom)
+
+def outer_point(p,t,side,round_inset=0):
+    w=rim_width(p,t,side)-round_inset
+    return xy(t,p.a/2+w,p.b/2+w,p.shape,p.style)
+
 def make_ring(p, center, name, n=192):
     # A/B describe the widest seat (groove root), not the front opening.
     a,b=p.a/2,p.b/2
     d,g,h=p.depth,p.groove,p.groove_height
     # Traverse closed radial cross-section: inner opening, V seat, outer wall.
-    r=min(p.rounding,(d-h)/4,p.rim/3)
+    r=min(p.rounding,(d-h)/4,(min(p.rim_top,p.rim_bottom,p.rim_nasal,p.rim_temporal) if p.variable_rim else p.rim)/3)
     profile=[(a-g,b-g,0),(a-g,b-g,(d-h)/2),(a,b,d/2),
              (a-g,b-g,(d+h)/2),(a-g,b-g,d)]
     if r>0:
@@ -75,9 +85,13 @@ def make_ring(p, center, name, n=192):
     else:
         profile.extend([(a+p.rim,b+p.rim,d),(a+p.rim,b+p.rim,0)])
     verts=[]
-    for rx,ry,z in profile:
+    for j,(rx,ry,z) in enumerate(profile):
         for i in range(n):
-            x,y=xy(2*math.pi*i/n,rx,ry,p.shape,p.style)
+            t=2*math.pi*i/n
+            if j>=5:
+                x,y=outer_point(p,t,1 if center>0 else -1,p.a/2+p.rim-rx)
+            else:
+                x,y=xy(t,rx,ry,p.shape,p.style)
             verts.append((center+x,y,z))
     faces=[]
     for j in range(len(profile)):
@@ -147,6 +161,21 @@ def edge(p,y,rx,ry):
         else: hi=mid
     return rx*bezier((lo+hi)/2,controls)[0]
 
+def outer_edge(p,y,temporal):
+    # Intersect the same sampled outer contour used by the mesh with a
+    # horizontal line; avoids a separate approximate attachment geometry.
+    hits=[]
+    prev=outer_point(p,0,1)
+    for i in range(1,193):
+        cur=outer_point(p,2*math.pi*i/192,1)
+        if min(prev[1],cur[1])<=y<=max(prev[1],cur[1]) and abs(cur[1]-prev[1])>1e-10:
+            f=(y-prev[1])/(cur[1]-prev[1])
+            hits.append(prev[0]+f*(cur[0]-prev[0]))
+        prev=cur
+    if not hits:
+        raise ValueError("Aro: contorno externo incompatível com a posição.")
+    return max(hits) if temporal else -min(hits)
+
 def bridge(p,center):
     y0=p.bridge_y-p.bridge_height/2
     y1=p.bridge_y+p.bridge_height/2
@@ -156,7 +185,7 @@ def bridge(p,center):
     for i in range(65):
         y=y0+(y1-y0)*i/64
         inner=center-edge(p,y,p.a/2,p.b/2)
-        outer=center-edge(p,y,p.a/2+p.rim,p.b/2+p.rim)
+        outer=center-outer_edge(p,y,False)
         if inner-outer<0.8 or inner<=0:
             raise ValueError("Ponte: material insuficiente para união sem invadir o canal.")
         extent=outer+0.55*(inner-outer)
@@ -168,7 +197,7 @@ def bridge(p,center):
         bm=bmesh.new()
         bm.from_mesh(obj.data)
         bmesh.ops.subdivide_edges(bm,edges=list(bm.edges),cuts=5,use_grid_fill=True)
-        gap=max(0.1,(p.dbl-2*p.groove)/2-p.rim-0.3)
+        gap=max(0.1,(p.dbl-2*p.groove)/2-(p.rim_nasal if p.variable_rim else p.rim)-0.3)
         for v in bm.verts:
             u=abs(v.co.x)/gap
             if u<1: v.co.y+=p.bridge_arch*(1-u*u)**2
@@ -187,11 +216,11 @@ def lug(p,center,side):
     for i in range(49):
         y=y0+(y1-y0)*i/48
         inner=center+edge(p,y,p.a/2,p.b/2)
-        outer=center+edge(p,y,p.a/2+p.rim,p.b/2+p.rim)
+        outer=center+outer_edge(p,y,True)
         if outer-inner<0.8:
             raise ValueError("Charneira: material insuficiente para união sem invadir o canal.")
         start=inner+0.45*(outer-inner)
-        end=outer+p.lug
+        end=outer+p.lug*(0.65+0.35*math.sin(math.pi*i/48)**2)
         rows.append((y,start,end) if side>0 else (y,-end,-start))
     return strip("Charneira adaptativa",rows,p.depth)
 
@@ -234,12 +263,12 @@ def curved_z(p, x, y):
     # Nominal spherical lens-seat sag plus independent symmetric wrap.
     # x/y remain boxing coordinates (projected dimensions).
     c=(p.a+p.dbl-2*p.groove)/2
-    span=c+p.a/2+p.rim
+    span=c+p.a/2+(p.rim_temporal if p.variable_rim else p.rim)
     if p.base < 0:
         return p.sag*(x/span)**2
     # Use nearest eye centre outside the nasal gap; smoothly blend to the
     # bridge across the gap by holding the radial coordinate at the nasal edge.
-    u=max(-p.a/2,min(abs(x)-c,p.a/2+p.rim+p.lug))
+    u=max(-p.a/2,min(abs(x)-c,p.a/2+(p.rim_temporal if p.variable_rim else p.rim)+p.lug))
     if abs(x)<(p.dbl-2*p.groove)/2:
         u=-p.a/2
     radius=530/p.base if p.base else math.inf
