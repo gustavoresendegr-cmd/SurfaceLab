@@ -1486,29 +1486,45 @@ function pollPrinter() {
   }, 5000);
 }
 
+let sendingNamedJob = false;
 async function sendToPrinter() {
+  if (sendingNamedJob) return;
   if (!app.fid) { toast(t("toast.loadFileFirst")); return; }
   if (!allDesignLines().length) { toast(t("toast.noLines")); return; }
   const start = $("pStart").checked;
+  let history = [];
+  try { history = JSON.parse(localStorage.getItem("surfacelab-send-history") || "[]"); if (!Array.isArray(history)) history=[]; } catch {}
+  const next = Math.max(0,...history.map(h=>Number(h.sequence)||0))+1;
+  const suggested = "SurfaceLab_Teste" + String(next).padStart(2,"0");
+  const name = prompt(profileText("Nome do teste (será acrescentado um identificador único para evitar substituição):","Test name (a unique suffix prevents overwriting):","Testname (eindeutiger Zusatz verhindert Überschreiben):"), suggested);
+  if (name === null) return;
+  if (!/^[A-Za-z0-9_-]{1,48}$/.test(name.trim())) { toast("Use até 48 letras sem acentos, números, hífen ou sublinhado.",true); return; }
+  if (!confirm(profileText("Enviar "+name.trim()+(start?" e solicitar início da impressão?":" sem iniciar a impressão?"),"Send "+name.trim()+(start?" and request print start?":" without starting?"),name.trim()+" senden?"))) return;
+  sendingNamedJob = true;
   if (!app.gen || app.genStale || genPromise) {
     pInfo(t("status.generatingShort"));
     const pr = generate();
     if (pr) await pr;
   }
-  if (!app.gen || app.genStale) { pInfo(t("status.genFailed"), true); return; }
+  if (!app.gen || app.genStale) { sendingNamedJob=false; pInfo(t("status.genFailed"), true); return; }
   $("sendBtn").disabled = true;
+  const snapshot = JSON.parse(JSON.stringify({params:app.params,elements:app.elements.map(e=>({type:e.type,props:e.props})),lines:app.gen.lines,stats:app.gen.stats}));
   pInfo(start ? t("status.sendingStart") : t("status.sending"));
   try {
     const r = await (await api(`/api/job/${app.fid}/send?plate=${app.plate}`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ start }),
+      body: JSON.stringify({ start, name:name.trim() }),
     })).json();
     const notes = (r.mapping_notes || []).join(" · ");
     const msg = t("printer.uploaded", { name: r.name, size: (r.upload.size / 1e6).toFixed(1) }) +
       (notes ? `\n${notes}` : "") +
       (r.started ? `\n${t("printer.startSent")}` : "") + (r.warning ? `\n${r.warning}` : "");
-    pInfo(msg, !!r.warning);
-    toast(r.started ? t("toast.sentStarted") : t("toast.sentManual"));
+    if (r.size_verified) {
+      history.unshift({sequence:next,name:r.name,sent_at:r.sent_at,sha256:r.sha256,source:app.meta?.filename,plate:app.plate,bytes:r.upload.size,configuration:snapshot});
+      try { localStorage.setItem("surfacelab-send-history",JSON.stringify(history.slice(0,100))); } catch { toast("Arquivo enviado, mas não foi possível gravar o histórico local.",true); }
+    }
+    pInfo(msg + (r.sent_at?"\n"+new Date(r.sent_at).toLocaleString():"") + (r.size_verified?"\nTamanho remoto conferido.":""), !!r.warning);
+    toast(r.warning || (r.started ? t("toast.sentStarted") : t("toast.sentManual")), !!r.warning);
     if (r.started) setTimeout(async () => {
       try {
         const st = await (await api("/api/printer/status")).json();
@@ -1518,10 +1534,24 @@ async function sendToPrinter() {
   } catch (e) {
     pInfo(e.message, true); toast(e.message, true);
   } finally {
+    sendingNamedJob=false;
     $("sendBtn").disabled = false;
   }
 }
 $("sendBtn").onclick = sendToPrinter;
+const historyBtn=document.createElement("button");
+historyBtn.className="btn";historyBtn.textContent="HISTÓRICO DE ENVIOS";
+historyBtn.style.width="100%";
+historyBtn.onclick=()=>{
+ let h=[];try{h=JSON.parse(localStorage.getItem("surfacelab-send-history")||"[]");}catch{}
+ const dlg=document.createElement("dialog");dlg.style.cssText="max-width:min(760px,90vw);max-height:80vh;overflow:auto;background:#111d2d;color:#e5eef8;border:1px solid #39516d;padding:20px";
+ const title=document.createElement("h3");title.textContent="Histórico de envios deste navegador";dlg.append(title);
+ if(!h.length){const p=document.createElement("p");p.textContent="Nenhum envio registrado nesta versão.";dlg.append(p);}
+ for(const entry of h){const d=document.createElement("details");const sm=document.createElement("summary");sm.textContent=entry.name+" — "+new Date(entry.sent_at).toLocaleString();sm.style.overflowWrap="anywhere";const pre=document.createElement("pre");pre.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere";pre.textContent=JSON.stringify(entry,null,2);d.append(sm,pre);dlg.append(d);}
+ const close=document.createElement("button");close.className="btn";close.textContent="Fechar";close.onclick=()=>dlg.close();dlg.append(close);dlg.addEventListener("close",()=>dlg.remove());document.body.append(dlg);dlg.showModal();
+};
+$("printerBox")?.append(historyBtn);
+
 
 // ------------------------------------------------------------------ generate & export
 let genPromise = null;
