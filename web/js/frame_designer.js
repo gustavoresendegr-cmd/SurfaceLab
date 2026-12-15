@@ -166,14 +166,42 @@ function highlight(key){
  }
  if(pts.length){const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(pts,3));guideLines=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0xffbe55,depthTest:false}));guideLines.renderOrder=10;scene.add(guideLines);}
 }
+// SurfaceLab: persist the working draft independently of explicit project exports.
+const draftKey="surfacelab-frame-draft-v1";
+function saveDraft(){
+ if(!Object.keys(fields).length)return;
+ try{
+ const params={};for(const k of Object.keys(fields)){const el=$("p-"+k);params[k]=el.value;}
+ localStorage.setItem(draftKey,JSON.stringify({params,color:$("frameColor").value,auto:$("auto").checked,savedAt:Date.now()}));
+ $("draftStatus").textContent="Rascunho salvo automaticamente neste navegador.";
+ }catch(e){$("draftStatus").textContent="Não foi possível salvar o rascunho. Use Salvar projeto.";}
+}
+function restoreDraft(){
+ try{
+ const raw=localStorage.getItem(draftKey);if(!raw)return false;
+ const d=JSON.parse(raw);if(!d.params||typeof d.params!=="object")return false;
+ for(const k of Object.keys(fields)){
+ const v=d.params[k],el=$("p-"+k);
+ if(typeof v!=="string")continue;
+ if(el.tagName==="SELECT"){if([...el.options].some(o=>o.value===v))el.value=v;}
+ else if(v===""||Number.isFinite(Number(v)))el.value=v;
+ }
+ if(/^#[0-9a-f]{6}$/i.test(d.color||"")){$("frameColor").value=d.color;material.color.set(d.color);}
+ if(typeof d.auto==="boolean")$("auto").checked=d.auto;
+ $("draftStatus").textContent="Último rascunho recuperado deste navegador.";
+ return true;
+ }catch(e){$("draftStatus").textContent="Não foi possível recuperar o rascunho.";return false;}
+}
+$("frameColor").addEventListener("input",saveDraft);
+window.addEventListener("pagehide",()=>{if(Object.keys(fields).length&&Object.keys(fields).every(k=>$("p-"+k)))saveDraft();});
 function schedule(){clearTimeout(timer);if(available&&$("auto").checked&&$("form").checkValidity())timer=setTimeout(()=>run(),450);}
 function syncCurve(){const enabled=Number($("p-pads").value)===1;for(const k of ["pad-height","pad-width","pad-depth","pad-y","pad-angle","pad-round"]){const el=$("p-"+k);el.disabled=!enabled;el.closest("label").hidden=!enabled;}const vr=Number($("p-variable-rim").value)===1;for(const k of ["rim","rim-top","rim-bottom","rim-nasal","rim-temporal"]){const el=$("p-"+k),hide=k==="rim"?vr:!vr;el.closest("label").hidden=hide;el.disabled=hide;}const st=Number($("p-style").value);$("p-shape").closest("label").hidden=st!==0;$("p-shape").disabled=st!==0;const b=Number($("p-base").value);$("p-sag").closest("label").hidden=b>=0;$("p-sag").disabled=b>=0;$("p-face-form").closest("label").hidden=b<0;$("p-face-form").disabled=b<0;$("curveInfo").textContent=b<0?"Modo parabólico anterior":b===0?"Raio de referência: infinito":"Raio de referência: "+(530/b).toFixed(2).replace(".",",")+" mm (n = 1,530)";}
 function markErrors(keys=[]){for(const k of Object.keys(fields))$("p-"+k).classList.toggle("frame-invalid",keys.includes(k));}
 function syncLimits(){const p=values();for(const [key,height] of [["bridge-y","bridge-height"],["lug-y","lug-height"]]){const el=$("p-"+key),[_,lo,hi]=fields[key],lim=Math.max(0,Math.floor((p.b/2-p[height]/2-0.01)*2)/2);el.min=Math.max(lo,-lim);el.max=Math.min(hi,lim);el.classList.toggle("frame-invalid",!el.validity.valid);}}
-function invalidate(){syncED();syncCurve();markErrors();syncLimits();revision++;files=null;downloads(false);$("message").textContent="Parâmetros alterados; prévia anterior até a nova geração.";if(!$("form").checkValidity())$("message").textContent="Ajuste os campos destacados ou os limites indicados no controle. O último modelo válido permanece visível.";schedule();}
+function invalidate(){saveDraft();syncED();syncCurve();markErrors();syncLimits();revision++;files=null;downloads(false);$("message").textContent="Parâmetros alterados; prévia anterior até a nova geração.";if(!$("form").checkValidity())$("message").textContent="Ajuste os campos destacados ou os limites indicados no controle. O último modelo válido permanece visível.";schedule();}
 $("form").addEventListener("input",e=>{if(e.target.id.startsWith("p-"))invalidate();});
 $("form").addEventListener("reset",()=>setTimeout(invalidate,0));
-$("auto").onchange=()=>{if($("auto").checked&&!files)schedule();else{clearTimeout(timer);queued=false;}};
+$("auto").onchange=()=>{saveDraft();if($("auto").checked&&!files)schedule();else{clearTimeout(timer);queued=false;}};
 async function run(){
  clearTimeout(timer);if(!available||!$("form").checkValidity())return;
  if(busy){queued=true;return;}busy=true;queued=false;files=null;downloads(false);$("generate").disabled=true;
@@ -191,7 +219,7 @@ try{const j=await api("/api/frame/status");fields=j.fields;for(const [k,[def,min
  else if(k==="style"){styleNames.forEach((name,v)=>{const o=document.createElement("option");o.value=v;o.textContent=name;o.defaultSelected=v===def;i.append(o);});}
  else if(k==="base"){for(const v of [0,2,4,4.5,5,6,7,8,9,10,-1]){const o=document.createElement("option");o.value=v;o.textContent=v<0?"Personalizada (flecha)":"Base "+String(v).replace(".",",");o.defaultSelected=v===def;i.append(o);}}
  else{i.type="number";i.min=min;i.max=max;i.step=step;i.defaultValue=def;i.required=true;}l.append(i);$(group).append(l);l.addEventListener("mouseenter",()=>highlight(k));i.addEventListener("focus",()=>highlight(k));i.addEventListener("focus",()=>{if(["sag","base","face-form"].includes(k))view([0,-1,0]);else if(k==="pads"||k.startsWith("pad-"))view([0,0,-1]);});}
- syncCurve();syncLimits();syncED();$("saveProject").disabled=$("openProject").disabled=false;$("edValue").addEventListener("focus",()=>highlight("ed"));$("edValue").closest("label").addEventListener("mouseenter",()=>highlight("ed"));available=j.available;$("generate").disabled=!j.available;$("message").textContent=j.available?"Blender localizado. Clique em Gerar armação.":"Blender não localizado. Instale-o ou configure SURFACELAB_BLENDER.";if(available)schedule();
+ const restored=restoreDraft();syncCurve();syncLimits();syncED();$("saveProject").disabled=$("openProject").disabled=false;$("edValue").addEventListener("focus",()=>highlight("ed"));$("edValue").closest("label").addEventListener("mouseenter",()=>highlight("ed"));available=j.available;$("generate").disabled=!j.available;$("message").textContent=j.available?"Blender localizado. Clique em Gerar armação.":"Blender não localizado. Instale-o ou configure SURFACELAB_BLENDER.";if(available){if(restored){$("message").textContent="Último projeto recuperado. Gerando prévia…";run();}else schedule();}
 }catch(e){$("message").textContent=e.message;}
 
 $("saveProject").onclick=()=>{
