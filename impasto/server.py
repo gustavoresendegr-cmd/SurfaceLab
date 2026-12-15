@@ -521,6 +521,9 @@ def job_send(fid: str, plate: int = 1, body: dict = Body(default={})):
     if s.result is None:
         raise HTTPException(409, T("error.no_result"))
     do_start = bool(body.get("start"))
+    requested = body.get("name")
+    if requested is not None and (not isinstance(requested, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", requested)):
+        raise HTTPException(400, "Nome inválido: use até 48 letras ASCII, números, hífen ou sublinhado.")
     mapping, notes, ams = None, [], []
     if do_start:
         # Resolve the AMS mapping before the upload: the printer treats a -1 entry as
@@ -549,13 +552,21 @@ def job_send(fid: str, plate: int = 1, body: dict = Body(default={})):
         data = merge.build_3mf(s.job, s.result, text)
     base = re.sub(r"(\.gcode)?(\.3mf)?$", "", s.filename, flags=re.I)
     base = re.sub(r"[^A-Za-z0-9_.-]+", "_", base)[:60]
-    name = f"{base}_plate{plate}_nonplanar.gcode.3mf"
+    # Unique suffix on every transfer, even if the user repeats the same test label.
+    from uuid import uuid4
+    from datetime import datetime, timezone
+    sent_at = datetime.now(timezone.utc)
+    name = f"{requested or base[:32]}_{sent_at.strftime('%Y%m%d-%H%M%S')}_{uuid4().hex[:8]}.gcode.3mf"
     try:
         up = printer.upload(ip, code, name, data)
     except Exception as ex:
         raise HTTPException(400, T("error.upload_failed", ex=ex))
     _log_export(fid, s, name, "send+start" if do_start else "send")
-    out = {"upload": up, "name": name, "started": False}
+    out = {"upload": up, "name": name, "started": False, "sent_at": sent_at.isoformat(),
+           "sha256": hashlib.sha256(data).hexdigest(), "size_verified": up.get("size") == len(data)}
+    if not out["size_verified"]:
+        out["warning"] = "Tamanho remoto diferente do esperado; não inicie a impressão."
+        return out
     if do_start:
         out["mapping"] = mapping
         out["mapping_notes"] = notes
