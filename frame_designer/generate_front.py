@@ -14,7 +14,7 @@ def args():
     p.add_argument("--output", required=True)
     for name, default in [("a",52),("b",40),("dbl",18),("rim",3.5),
                           ("depth",4.5),("groove",0.65),("groove-height",1.5),
-                          ("bridge-height",5),("bridge-y",8),("sag",2),("base",-1),("face-form",0),("shape",3),("rounding",0.45),("lug",3),("lug-y",0),("lug-height",6),("style",0),("bridge-arch",1.5),("variable-rim",0),("rim-top",4),("rim-bottom",2.5),("rim-nasal",3),("rim-temporal",4.5)]:
+                          ("bridge-height",5),("bridge-y",8),("sag",2),("base",-1),("face-form",0),("shape",3),("rounding",0.45),("lug",3),("lug-y",0),("lug-height",6),("style",0),("bridge-arch",1.5),("variable-rim",0),("rim-top",4),("rim-bottom",2.5),("rim-nasal",3),("rim-temporal",4.5),("pads",0),("pad-height",12),("pad-width",4),("pad-depth",3),("pad-y",-3),("pad-angle",12),("pad-round",0.8)]:
         p.add_argument("--"+name, type=float, default=default)
     return p.parse_args(sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else [])
 
@@ -22,7 +22,7 @@ def check(p):
     ranges = {"a":(40,65),"b":(25,55),"dbl":(12,26),"rim":(2.5,6),
               "depth":(3,7),"groove":(0.2,1),"groove_height":(0.6,2.5),
               "bridge_height":(3,8),"bridge_y":(-10,14),"sag":(0,5),"base":(-1,10),"face_form":(0,20),"shape":(2,4),
-              "rounding":(0,0.8),"lug":(0,6),"lug_y":(-22,22),"lug_height":(3,10),"style":(0,6),"bridge_arch":(0,4),"variable_rim":(0,1),"rim_top":(2,6),"rim_bottom":(2,6),"rim_nasal":(2,6),"rim_temporal":(2,6)}
+              "rounding":(0,0.8),"lug":(0,6),"lug_y":(-22,22),"lug_height":(3,10),"style":(0,6),"bridge_arch":(0,4),"variable_rim":(0,1),"rim_top":(2,6),"rim_bottom":(2,6),"rim_nasal":(2,6),"rim_temporal":(2,6),"pads":(0,1),"pad_height":(6,18),"pad_width":(2,6),"pad_depth":(1,5),"pad_y":(-15,10),"pad_angle":(-25,25),"pad_round":(0,1)}
     for k,(lo,hi) in ranges.items():
         v=getattr(p,k)
         if not math.isfinite(v) or not lo<=v<=hi:
@@ -224,6 +224,67 @@ def lug(p,center,side):
         rows.append((y,start,end) if side>0 else (y,-end,-start))
     return strip("Charneira adaptativa",rows,p.depth)
 
+def nasal_pad(p,center,side):
+    # Rear-facing pad, attached to the nasal rim; positive Z is front.
+    # Horizontal sections follow the opening, so no material enters the
+    # projected lens aperture or groove. Width extends toward the nose.
+    y0=p.pad_y-p.pad_height/2
+    y1=p.pad_y+p.pad_height/2
+    if max(abs(y0),abs(y1)) >= p.b/2-p.groove:
+        raise ValueError("Apoio nasal: reduza a altura ou ajuste a posição vertical.")
+    verts=[]
+    n,m=40,32
+    # Rounded ends are closed by triangle fans. Each elliptical section
+    # overlaps the rear rim but stays nasal to the groove root.
+    for i in range(1,n):
+        t=i/n
+        y=y0+(y1-y0)*t
+        inner=center-edge(p,y,p.a/2,p.b/2)
+        outer=center-outer_edge(p,y,False)
+        wall=inner-outer
+        if wall<0.9:
+            raise ValueError("Apoio nasal: largura nasal insuficiente.")
+        taper=math.sin(math.pi*t)**(0.5+1.5*p.pad_round)
+        anchor=outer+0.48*wall
+        reach=min(p.pad_width, max(0.2,anchor-0.6))
+        shift=math.tan(math.radians(p.pad_angle))*(y-p.pad_y)
+        depth=max(0.3,p.pad_depth+shift)
+        # Preserve a positive overlap with the original rear face.
+        xmid=anchor-reach*taper/2
+        xr=reach*taper/2+0.22*taper
+        zmid=(0.55-depth*taper)/2
+        zr=(0.55+depth*taper)/2
+        if xmid-xr<0.2 or xmid+xr>inner-0.15:
+            raise ValueError("Apoio nasal: largura incompatível com a ponte ou canal.")
+        for j in range(m):
+            a=2*math.pi*j/m
+            verts.append((side*(xmid+xr*math.cos(a)),y,zmid+zr*math.sin(a)))
+    faces=[]
+    for i in range(n-2):
+        for j in range(m):
+            k=(j+1)%m
+            faces.append((i*m+j,i*m+k,(i+1)*m+k,(i+1)*m+j))
+    # Close ends at the anchor inside the rim.
+    for y,offset,reverse in [(y0,0,True),(y1,(n-2)*m,False)]:
+        outer=center-outer_edge(p,y,False)
+        inner=center-edge(p,y,p.a/2,p.b/2)
+        idx=len(verts)
+        verts.append((side*(outer+0.48*(inner-outer)),y,0.25))
+        for j in range(m):
+            a,b=offset+j,offset+(j+1)%m
+            faces.append((idx,b,a) if reverse else (idx,a,b))
+    mesh=bpy.data.meshes.new("Apoio nasal")
+    mesh.from_pydata(verts,[],faces)
+    mesh.update()
+    obj=bpy.data.objects.new("Apoio nasal integrado",mesh)
+    bpy.context.collection.objects.link(obj)
+    bm=bmesh.new()
+    bm.from_mesh(mesh)
+    bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
+    bm.to_mesh(mesh)
+    bm.free()
+    return obj
+
 def validate(obj):
     bm=bmesh.new()
     bm.from_mesh(obj.data)
@@ -308,6 +369,9 @@ def main():
     if p.lug>0:
         for side in (-1,1):
             union(left,lug(p,center,side))
+    if p.pads:
+        for side in (-1,1):
+            union(left,nasal_pad(p,center,side))
     left.name="SurfaceLab - frente experimental"
     # A simple parabolic front sag; not an optical base curve or lens surface.
     span=center+p.a/2+p.rim
