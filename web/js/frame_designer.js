@@ -4,7 +4,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 const $=id=>document.getElementById(id);
 const labels={
   a:["A — largura interna (mm)","optics",0.5],b:["B — altura interna (mm)","optics",0.5],dbl:["Ponte interna (mm)","optics",0.5],
-  rim:["Largura do aro (mm)","structure",0.1],depth:["Profundidade (mm)","structure",0.1],
+  rim:["Largura do aro (mm)","structure",0.1],"variable-rim":["Espessura dos aros","structure",1],"rim-top":["Superior (mm)","structure",0.1],"rim-bottom":["Inferior (mm)","structure",0.1],"rim-nasal":["Nasal (mm)","structure",0.1],"rim-temporal":["Temporal (mm)","structure",0.1],depth:["Profundidade (mm)","structure",0.1],
   groove:["Profundidade do canal (mm)","structure",0.05],"groove-height":["Altura do canal (mm)","structure",0.05],
   "bridge-height":["Altura da ponte (mm)","design",0.5],"bridge-y":["Posição vertical da ponte (mm)","design",0.5],
   sag:["Flecha personalizada (mm)","curvature",0.1],base:["Curva base nominal","curvature",0.5],"face-form":["Envolvimento facial (° por lado)","curvature",0.5],shape:["Formato: oval → retangular","design",0.1],style:["Modelo","design",1],"bridge-arch":["Arco da ponte (mm)","design",0.25],
@@ -39,6 +39,11 @@ function showStl(b64){
 async function api(path,options){const r=await fetch(path,options);const j=await r.json();if(!r.ok)throw Error(typeof j.detail==="string"?j.detail:JSON.stringify(j.detail));return j;}
 function downloads(on){$("stl").disabled=$("blend").disabled=!on;}
 const guides={
+ "variable-rim":"Escolha largura uniforme ou independente por região.",
+ "rim-top":"Largura acima da abertura, sem alterar o contorno interno.",
+ "rim-bottom":"Largura abaixo da abertura.",
+ "rim-nasal":"Largura da região próxima ao nariz.",
+ "rim-temporal":"Largura da região próxima às charneiras.",
  style:"Modelo do contorno interno. As dimensões A, B e ponte são preservadas.",
  "bridge-arch":"Elevação do centro da ponte, sem deslocar suas conexões com os aros.",
  ed:"ED interno: duas vezes a maior distância entre o centro geométrico e o contorno da abertura, na projeção frontal. Não inclui o canal em V. A linha destaca o raio máximo (ED = 2 × raio).",
@@ -74,6 +79,9 @@ function profileEdge(y,rx,ry,p){const q=Math.min(1,Math.abs(y)/ry);
  const c=styles[p.style][y>=0?0:1];let lo=0,hi=1;
  for(let i=0;i<35;i++){const m=(lo+hi)/2;if(bezier(m,c)[1]<q)lo=m;else hi=m;}
  return rx*bezier((lo+hi)/2,c)[0];}
+function rimWidth(p,t,side){if(!p["variable-rim"])return p.rim;const c=Math.cos(t)*side,s=Math.sin(t);return c*c*p[c>=0?"rim-temporal":"rim-nasal"]+s*s*p[s>=0?"rim-top":"rim-bottom"];}
+function outerPoint(p,t,side){const w=rimWidth(p,t,side);return profilePoint(t,p.a/2+w,p.b/2+w,p);}
+function outerEdge(p,y,temporal){const hits=[];let prev=outerPoint(p,0,1);for(let i=1;i<=192;i++){const cur=outerPoint(p,i*Math.PI*2/192,1);if(Math.min(prev[1],cur[1])<=y&&y<=Math.max(prev[1],cur[1])&&Math.abs(cur[1]-prev[1])>1e-10){const f=(y-prev[1])/(cur[1]-prev[1]);hits.push(prev[0]+f*(cur[0]-prev[0]));}prev=cur;}return temporal?Math.max(...hits):-Math.min(...hits);}
 function effectiveDiameter(p){
  if(p.style){let best={x:0,y:0,ed:0};for(let i=0;i<2048;i++){const [x,y]=profilePoint(i*Math.PI*2/2048,p.a/2,p.b/2,p);const ed=2*Math.hypot(x,y);if(ed>best.ed)best={x,y,ed};}return best;}
  const a=p.a/2,b=p.b/2,n=p.shape;
@@ -88,10 +96,10 @@ function clearGuide(){if(guideLines){scene.remove(guideLines);guideLines.geometr
 function highlight(key){
  guideKey=key;clearGuide();$("guide").textContent=guides[key]||"Passe o mouse ou selecione um parâmetro para localizar sua região.";
  if(!mesh||!lastValues||!key)return;
- const opening=lastValues,p={...opening,a:opening.a+2*opening.groove,b:opening.b+2*opening.groove},c=(p.a+p.dbl-2*p.groove)/2,span=c+p.a/2+p.rim,pts=[];
+ const opening=lastValues,p={...opening,a:opening.a+2*opening.groove,b:opening.b+2*opening.groove},c=(p.a+p.dbl-2*p.groove)/2,span=c+p.a/2+(p["variable-rim"]?p["rim-temporal"]:p.rim),pts=[];
  const z=(x,y=0)=>{
  if(p.base<0)return p.sag*(x/span)**2;
- const u=Math.max(-p.a/2,Math.min(Math.abs(x)-c,p.a/2+p.rim+p.lug));
+ const u=Math.max(-p.a/2,Math.min(Math.abs(x)-c,p.a/2+(p["variable-rim"]?p["rim-temporal"]:p.rim)+p.lug));
  const r=p.base?530/p.base:Infinity,q=u*u+y*y,n=(p.a/2)**2;
  const sag=p.base?q/(r+Math.sqrt(Math.max(0,r*r-q))):0;
  const ref=p.base?n/(r+Math.sqrt(Math.max(0,r*r-n))):0;
@@ -117,11 +125,11 @@ function highlight(key){
  const y=p["bridge-y"],h=p["bridge-height"]/2;
  const extent=v=>{
  const edge=(rx,ry)=>profileEdge(v,rx,ry,p);
- const inner=c-edge(p.a/2,p.b/2),outer=c-edge(p.a/2+p.rim,p.b/2+p.rim);
+ const inner=c-edge(p.a/2,p.b/2),outer=c-outerEdge(p,v,false);
  return outer+0.55*(inner-outer);
  };
  const level=(x,v)=>p.depth+z(x,v)+0.3;
- for(const v of [y-h,y+h]){const e=extent(v),gap=Math.max(.1,(p.dbl-2*p.groove)/2-p.rim-.3);const arch=x=>v+p["bridge-arch"]*Math.max(0,1-(x/gap)**2)**2;for(let i=0;i<80;i++){const x=-e+2*e*i/80,u=-e+2*e*(i+1)/80;line(x,arch(x),level(x,arch(x)),u,arch(u),level(u,arch(u)));}}
+ for(const v of [y-h,y+h]){const e=extent(v),gap=Math.max(.1,(p.dbl-2*p.groove)/2-(p["variable-rim"]?p["rim-nasal"]:p.rim)-.3);const arch=x=>v+p["bridge-arch"]*Math.max(0,1-(x/gap)**2)**2;for(let i=0;i<80;i++){const x=-e+2*e*i/80,u=-e+2*e*(i+1)/80;line(x,arch(x),level(x,arch(x)),u,arch(u),level(u,arch(u)));}}
  for(const side of [-1,1])for(let i=0;i<32;i++){const v=y-h+2*h*i/32,w=y-h+2*h*(i+1)/32,x=side*extent(v),u=side*extent(w);line(x,v,level(x,v),u,w,level(u,w));}
  }
  else if(["sag","base","face-form"].includes(key)){for(let i=0;i<100;i++){const x=-span+2*span*i/100,u=x+2*span/100;line(x,0,top(x),u,0,top(u));}line(-span,0,p.depth,span,0,p.depth);line(span,0,p.depth,span,0,top(span));}
@@ -129,7 +137,7 @@ function highlight(key){
  const y=p["lug-y"],h=p["lug-height"]/2;
  const ys=[y-h,y+h,y];if(y-h<=0&&y+h>=0)ys.push(0);
  const edge=(v,rx,ry)=>c+profileEdge(v,rx,ry,p);
- const outer=v=>edge(v,p.a/2+p.rim,p.b/2+p.rim);
+ const outer=v=>c+outerEdge(p,v,true);
  const inner=v=>edge(v,p.a/2,p.b/2);
  const u=outer(y)+p.lug;
  const start=inner(y)+0.45*(outer(y)-inner(y));
@@ -143,11 +151,17 @@ function highlight(key){
  }
  else if(key==="depth"){const x=span+5;line(x,0,z(span),x,0,p.depth+z(span));for(const q of [z(span),p.depth+z(span)])line(x-2,0,q,x+2,0,q);}
  else if(key.startsWith("groove")){contour(p.a/2,p.b/2,p.depth/2);contour(p.a/2-p.groove,p.b/2-p.groove,(p.depth+p["groove-height"])/2);}
- else{contour(p.a/2+p.rim,p.b/2+p.rim,p.depth+0.2);if(key==="rim"||key==="shape"||key==="style")contour(p.a/2-p.groove,p.b/2-p.groove,p.depth+0.2);}
+ else{
+ const region={"rim-top":Math.PI/2,"rim-bottom":-Math.PI/2,"rim-nasal":Math.PI,"rim-temporal":0}[key];
+ for(const side of [-1,1]){let prev=null;for(let i=0;i<=192;i++){const t=2*Math.PI*i/192,local=side>0?t:Math.PI-t;
+ if(region!==undefined&&Math.cos(local-region)<Math.SQRT1_2){prev=null;continue;}
+ const [u,y]=outerPoint(p,t,side),x=side*c+u,q=[x,y,p.depth+z(x,y)+.2];if(prev)line(...prev,...q);prev=q;}}
+ if(key==="rim"||key==="shape"||key==="style")contour(p.a/2-p.groove,p.b/2-p.groove,p.depth+.2);
+ }
  if(pts.length){const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(pts,3));guideLines=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0xffbe55,depthTest:false}));guideLines.renderOrder=10;scene.add(guideLines);}
 }
 function schedule(){clearTimeout(timer);if(available&&$("auto").checked&&$("form").checkValidity())timer=setTimeout(()=>run(),450);}
-function syncCurve(){const st=Number($("p-style").value);$("p-shape").closest("label").hidden=st!==0;$("p-shape").disabled=st!==0;const b=Number($("p-base").value);$("p-sag").closest("label").hidden=b>=0;$("p-sag").disabled=b>=0;$("p-face-form").closest("label").hidden=b<0;$("p-face-form").disabled=b<0;$("curveInfo").textContent=b<0?"Modo parabólico anterior":b===0?"Raio de referência: infinito":"Raio de referência: "+(530/b).toFixed(2).replace(".",",")+" mm (n = 1,530)";}
+function syncCurve(){const vr=Number($("p-variable-rim").value)===1;for(const k of ["rim","rim-top","rim-bottom","rim-nasal","rim-temporal"]){const el=$("p-"+k),hide=k==="rim"?vr:!vr;el.closest("label").hidden=hide;el.disabled=hide;}const st=Number($("p-style").value);$("p-shape").closest("label").hidden=st!==0;$("p-shape").disabled=st!==0;const b=Number($("p-base").value);$("p-sag").closest("label").hidden=b>=0;$("p-sag").disabled=b>=0;$("p-face-form").closest("label").hidden=b<0;$("p-face-form").disabled=b<0;$("curveInfo").textContent=b<0?"Modo parabólico anterior":b===0?"Raio de referência: infinito":"Raio de referência: "+(530/b).toFixed(2).replace(".",",")+" mm (n = 1,530)";}
 function markErrors(keys=[]){for(const k of Object.keys(fields))$("p-"+k).classList.toggle("frame-invalid",keys.includes(k));}
 function syncLimits(){const p=values();for(const [key,height] of [["bridge-y","bridge-height"],["lug-y","lug-height"]]){const el=$("p-"+key),[_,lo,hi]=fields[key],lim=Math.max(0,Math.floor((p.b/2-p[height]/2-0.01)*2)/2);el.min=Math.max(lo,-lim);el.max=Math.min(hi,lim);el.classList.toggle("frame-invalid",!el.validity.valid);}}
 function invalidate(){syncED();syncCurve();markErrors();syncLimits();revision++;files=null;downloads(false);$("message").textContent="Parâmetros alterados; prévia anterior até a nova geração.";if(!$("form").checkValidity())$("message").textContent="Ajuste os campos destacados ou os limites indicados no controle. O último modelo válido permanece visível.";schedule();}
@@ -165,8 +179,9 @@ async function run(){
 }
 $("form").onsubmit=e=>{e.preventDefault();run();};
 for(const type of ["stl","blend"])$(type).onclick=()=>{if(!files)return;const url=URL.createObjectURL(new Blob([bytes(files[type])],{type:"application/octet-stream"}));const a=document.createElement("a");a.href=url;a.download="SurfaceLab_frente."+type;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
-try{const j=await api("/api/frame/status");fields=j.fields;for(const [k,[def,min,max]] of Object.entries(fields)){const [label,group,step]=labels[k];const l=document.createElement("label");l.textContent=label;const i=document.createElement(["base","style"].includes(k)?"select":"input");i.id="p-"+k;
- if(k==="style"){styleNames.forEach((name,v)=>{const o=document.createElement("option");o.value=v;o.textContent=name;o.defaultSelected=v===def;i.append(o);});}
+try{const j=await api("/api/frame/status");fields=j.fields;for(const [k,[def,min,max]] of Object.entries(fields)){const [label,group,step]=labels[k];const l=document.createElement("label");l.textContent=label;const i=document.createElement(["base","style","variable-rim"].includes(k)?"select":"input");i.id="p-"+k;
+ if(k==="variable-rim"){["Uniforme","Por região"].forEach((name,v)=>{const o=document.createElement("option");o.value=v;o.textContent=name;o.defaultSelected=v===def;i.append(o);});}
+ else if(k==="style"){styleNames.forEach((name,v)=>{const o=document.createElement("option");o.value=v;o.textContent=name;o.defaultSelected=v===def;i.append(o);});}
  else if(k==="base"){for(const v of [0,2,4,4.5,5,6,7,8,9,10,-1]){const o=document.createElement("option");o.value=v;o.textContent=v<0?"Personalizada (flecha)":"Base "+String(v).replace(".",",");o.defaultSelected=v===def;i.append(o);}}
  else{i.type="number";i.min=min;i.max=max;i.step=step;i.defaultValue=def;i.required=true;}l.append(i);$(group).append(l);l.addEventListener("mouseenter",()=>highlight(k));i.addEventListener("focus",()=>highlight(k));i.addEventListener("focus",()=>{if(["sag","base","face-form"].includes(k))view([0,-1,0]);});}
  syncCurve();syncLimits();syncED();$("edValue").addEventListener("focus",()=>highlight("ed"));$("edValue").closest("label").addEventListener("mouseenter",()=>highlight("ed"));available=j.available;$("generate").disabled=!j.available;$("message").textContent=j.available?"Blender localizado. Clique em Gerar armação.":"Blender não localizado. Instale-o ou configure SURFACELAB_BLENDER.";if(available)schedule();
