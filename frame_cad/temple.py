@@ -201,7 +201,7 @@ def build_temple(p: TempleParams | None = None) -> TempleResult:
         r = min(p.edge_inner, t / 2.5, h / 3)
         plane = Plane(origin=(float(cx), float(cy), 0), x_dir=(-ty, tx, 0), z_dir=(tx, ty, 0))
         sections.append(Location(plane) * W(_section(h, t, p.thickness, p.edge_outer, r)))
-    part = Solid.make_loft(sections)
+    part = Solid.loft(sections)
     if not part.is_valid or part.volume <= 0:
         raise ValueError("Haste: o sólido saiu inválido; revise as medidas.")
     # Round the tip.
