@@ -50,6 +50,13 @@ class TempleParams:
     hole_skin: float = 1.0         # plastic left on the outer face over the screw holes
     edge_outer: float = 0.6        # chamfer of the outer face (it prints on the plate)
     edge_inner: float = 1.0        # fillet of the inner face edges
+    # Engraving on the inner face (as on factory frames): "auto" writes the
+    # size, e.g. 52□18 145, on the right temple; "" leaves it blank.
+    marking: str = "auto"
+    marking_left: str = ""
+    marking_size: float = 3.6      # font size, mm (capitals come out about 2.6 mm tall)
+    marking_depth: float = 0.4
+    marking_at: float = 80.0       # centre of the text, from the hinge axis
 
     def validate(self) -> list[str]:
         errs = []
@@ -57,7 +64,9 @@ class TempleParams:
                              ("height_front", 6, 18), ("height_mid", 4, 12), ("height_tip", 4, 14),
                              ("thickness", 2.5, 8), ("thickness_end", 2.2, 8), ("taper_from", 5, 80),
                              ("taper_to", 10, 120), ("hinge_clearance", 0, 0.4), ("hole_skin", 0.6, 2),
-                             ("edge_outer", 0, 1.5), ("edge_inner", 0, 2)]:
+                             ("edge_outer", 0, 1.5), ("edge_inner", 0, 2),
+                             ("marking_size", 2.5, 6), ("marking_depth", 0.2, 1.0),
+                             ("marking_at", 30, 130)]:
             v = getattr(self, name)
             if not (isinstance(v, (int, float)) and math.isfinite(v) and lo <= v <= hi):
                 errs.append(f"haste {name}: {v} fora de {lo}–{hi}")
@@ -233,6 +242,50 @@ def _soft(part, edges, size, op, label, notes):
             continue
     notes.append(f"Haste: {label} não aplicado.")
     return part
+
+
+FONT = __import__("pathlib").Path(__file__).with_name("fonts") / "DejaVuSans-Bold.ttf"
+
+
+def size_marking(a: float, dbl: float, length: float) -> str:
+    """The size as printed on frames: lens width □ bridge, temple length."""
+    return f"{round(a)}\u25a1{round(dbl)} {round(length)}"
+
+
+def thickness_at(p: TempleParams, x: float) -> float:
+    u = min(max((x - p.taper_from) / (p.taper_to - p.taper_from), 0.0), 1.0)
+    return p.thickness + (p.thickness_end - p.thickness) * (u * u * (3 - 2 * u))
+
+
+def centre_y(p: TempleParams, x: float) -> float:
+    c, s = _centre_line(p)
+    return float(np.interp(x, s, c[:, 1]))
+
+
+def engrave(part, text: str, p: TempleParams, x_local: float, x: float, y: float, z_top: float):
+    """Cut `text` into the top face of a temple lying on the plate.
+
+    The text reads normally from above, which is the inner face of the
+    temple, so it reads the right way round when the glasses are held open
+    and looked at from behind. `x_local` is the text centre along the temple
+    (used to check it fits); `x`, `y`, `z_top` place it on the plate.
+    Returns (part, note or None).
+    """
+    from build123d import Text
+    if not text:
+        return part, None
+    glyphs = Text(text, p.marking_size, font_path=str(FONT))
+    bb = glyphs.bounding_box()
+    room_lo = max(p.taper_to, p.taper_from) + 2
+    room_hi = p.bend_at - 2
+    if x_local - bb.size.X / 2 < room_lo - 1e-6 or x_local + bb.size.X / 2 > room_hi + 1e-6:
+        return part, (f"Gravação '{text}' não cabe na parte reta da haste "
+                      f"({room_lo:.0f}–{room_hi:.0f} mm); não foi aplicada.")
+    flat = p.height_mid - 2 * p.edge_inner
+    if bb.size.Y > flat - 0.6:
+        return part, f"Gravação '{text}' alta demais para a haste; não foi aplicada."
+    cut = Pos(x, y, z_top - p.marking_depth) * extrude(glyphs, p.marking_depth + 1.0)
+    return part - cut, None
 
 
 def temple_params_for(front_params, **overrides) -> TempleParams:

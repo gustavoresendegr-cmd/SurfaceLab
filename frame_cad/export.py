@@ -84,10 +84,12 @@ def export_all(outdir: Path, p: FrontParams | None = None, with_coupons: bool = 
         t = glasses.temple
         export_step(t.part, str(out / "haste.step"))
         plate = plate_layout(glasses)
+        from .assembly import markings
+        info["gravacao"] = dict(zip(("haste_direita", "haste_esquerda"), markings(glasses)))
         write_mesh(plate[1][1], out / "haste_direita", "haste_direita")
         write_mesh(plate[2][1], out / "haste_esquerda", "haste_esquerda")
         write_plate(plate, out / "oculos_completo.3mf")
-        info["haste"] = {"parametros": temple_dict(t.params), "observacoes": t.notes,
+        info["haste"] = {"parametros": temple_dict(t.params), "observacoes": glasses.notes,
                          "valida": t.part.is_valid,
                          "dobra_sem_colisao": all(glasses.clash(a) < 0.01 for a in (30, 60, 90)),
                          "batente_em_90": glasses.clash(-5) > 0.5}

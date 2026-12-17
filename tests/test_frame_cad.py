@@ -224,3 +224,24 @@ def test_print_plate_fits_the_a1(glasses):
     # Parts do not overlap on the plate.
     a, b, c = (p.bounding_box() for _, p in parts)
     assert a.min.Y > b.max.Y and b.min.Y > c.max.Y
+
+
+def test_size_is_engraved_on_the_right_temple(glasses):
+    from frame_cad.assembly import markings, on_plate
+    right, left = markings(glasses)
+    assert right == "52\u25a118 145" and left == ""
+    plate = dict(on_plate(glasses))
+    # The engraving removes material from the right temple only.
+    assert plate["haste_direita"].volume < plate["haste_esquerda"].volume - 3
+    assert watertight(plate["haste_direita"])
+
+
+def test_engraving_that_does_not_fit_is_skipped_with_a_note():
+    from frame_cad.assembly import build_glasses, on_plate
+    from frame_cad.front import fit_hinge
+    from frame_cad.temple import temple_params_for
+    fp = FrontParams()
+    tp = temple_params_for(fit_hinge(fp, [])[0], marking="UM TEXTO LONGO DEMAIS PARA A HASTE")
+    g = build_glasses(fp, tp)
+    on_plate(g)
+    assert any("não cabe" in n for n in g.notes)

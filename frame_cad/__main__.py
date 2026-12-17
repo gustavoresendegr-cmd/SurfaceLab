@@ -27,6 +27,8 @@ def main(argv=None) -> int:
     ap.add_argument("--haste-comprimento", type=float, help="comprimento da haste, do eixo à ponta (mm)")
     ap.add_argument("--haste-dobra", type=float, help="onde começa a dobra da orelha, a partir do eixo (mm)")
     ap.add_argument("--haste-angulo", type=float, help="ângulo da dobra da orelha (graus)")
+    ap.add_argument("--gravacao", help="texto na haste direita (padrão: o tamanho, ex. 52□18 145; vazio = sem)")
+    ap.add_argument("--gravacao-esquerda", help="texto na haste esquerda (padrão: sem)")
     for f in fields(FrontParams):
         if f.name in ("style", "lens_points"):
             continue
@@ -49,7 +51,8 @@ def main(argv=None) -> int:
         p = contour_params(a.contorno, p)
     try:
         over = {k: v for k, v in (("length", a.haste_comprimento), ("bend_at", a.haste_dobra),
-                                  ("drop", a.haste_angulo)) if v is not None}
+                                  ("drop", a.haste_angulo), ("marking", a.gravacao),
+                                  ("marking_left", a.gravacao_esquerda)) if v is not None}
         if "length" in over and "bend_at" not in over:
             over["bend_at"] = over["length"] - 35.0
         info = export_all(a.saida, p, with_coupons=not a.sem_testes, preview=not a.sem_previa,

@@ -79,6 +79,12 @@ até 90° sem bater na frente e que não abre além de 90°.
 | `--haste-comprimento` | 145 mm | Do eixo da dobradiça até a ponta (o número gravado nas hastes) |
 | `--haste-dobra` | comprimento − 35 mm | Onde começa a dobra da orelha |
 | `--haste-angulo` | 22° | Quanto a ponta desce atrás da orelha |
+| `--gravacao` | o tamanho, ex. `52□18 145` | Texto em baixo relevo (0,4 mm) na face interna da haste direita; `""` para não gravar |
+| `--gravacao-esquerda` | vazio | Texto na haste esquerda, por exemplo o nome do modelo |
+
+A gravação fica na parte reta da haste, depois do afinamento, e é feita com a
+fonte DejaVu Sans Bold (em `fonts/`, licença livre incluída), então sai igual
+em qualquer computador. Se o texto não couber, o gerador avisa e não grava.
 
 ## Dobradiças
 

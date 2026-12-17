@@ -8,7 +8,8 @@ from build123d import Axis, Location, Part, Plane, Pos, Rot, mirror
 
 from . import hinges
 from .front import FrontParams, FrontResult, build_front
-from .temple import TempleParams, TempleResult, build_temple, temple_params_for
+from .temple import (TempleParams, TempleResult, build_temple, centre_y, engrave, size_marking,
+                     temple_params_for, thickness_at)
 
 
 @dataclass
@@ -58,14 +59,38 @@ def build_glasses(fp: FrontParams | None = None, tp: TempleParams | None = None)
     return Glasses(front, temple, right, left, (lay.axis_x, lug_y, lay.axis_z), notes)
 
 
+def markings(g: Glasses) -> tuple[str, str]:
+    """Text for the right and left temples."""
+    tp, fp = g.temple.params, g.front.params
+    right = size_marking(fp.a, fp.dbl, tp.length) if tp.marking == "auto" else tp.marking
+    return right, tp.marking_left
+
+
 def on_plate(g: Glasses, size: float = 256.0, gap: float = 8.0) -> list[tuple[str, Part]]:
-    """Front and both temples laid out for one plate: visible faces down."""
+    """Front and both temples laid out for one plate: visible faces down.
+
+    The temples lie on their outer face, so the inner face is on top and the
+    size marking is engraved there, reading normally from above.
+    """
     from .export import on_plate as lay_front
     front = lay_front(g.front.part)
-    t = Rot(180, 0, 0) * g.temple.part          # outer face down
+    tp = g.temple.params
+    t = Rot(180, 0, 0) * g.temple.part          # outer face down, inner face up
     bb = t.bounding_box()
-    t = Pos(-bb.center().X, -bb.center().Y, -bb.min.Z) * t
+    dx, dy, dz = -bb.center().X, -bb.center().Y, -bb.min.Z
+    t = Pos(dx, dy, dz) * t
     t_left = mirror(t, about=Plane.XZ)          # the other hand
+    # Local (x, y, z) -> plate (x + dx, -y + dy, thickness - z); the inner face
+    # at x is z_local = thickness - t(x), so on the plate it is at t(x).
+    x = tp.marking_at
+    z_top = thickness_at(tp, x)
+    y_mid = -centre_y(tp, x) + dy
+    text_r, text_l = markings(g)
+    t, note_r = engrave(t, text_r, tp, x, x + dx, y_mid, z_top)
+    t_left, note_l = engrave(t_left, text_l, tp, x, x + dx, -y_mid, z_top)
+    for n in (note_r, note_l):
+        if n and n not in g.notes:
+            g.notes.append(n)
     fb, tb = front.bounding_box(), t.bounding_box()
     if max(fb.size.X, tb.size.X) > size - 10:
         raise ValueError("Mesa: as peças não cabem na mesa de 256 mm.")
