@@ -46,7 +46,7 @@ def test_rim_width_follows_region():
 
 
 def test_validation_messages():
-    errs = FrontParams(a=90, depth=3.0, edge_front=2, edge_back=2).validate()
+    errs = FrontParams(a=90, depth=3.6, edge_front=2, edge_back=2).validate()
     assert any(e.startswith("a:") for e in errs)
     assert any("Arredondamentos" in e for e in errs)
     assert FrontParams().validate() == []
@@ -89,7 +89,7 @@ def test_front_is_one_valid_solid(front):
     assert len(part.solids()) == 1
     bb = part.bounding_box()
     assert 130 < bb.size.X < 156
-    assert bb.size.Z == pytest.approx(5.5, abs=0.05)  # hinge seats are cut into the back face
+    assert bb.size.Z == pytest.approx(6.0, abs=0.05)  # hinge seats are cut into the back face
     assert any("provisórias" in n for n in front.notes)
 
 
@@ -105,6 +105,7 @@ def test_hinge_seat_sits_on_back_face_beside_the_opening():
     # Blind holes leave plastic on the visible face.
     assert lay.hole_depth == pytest.approx(p.depth - p.hole_skin)
     assert FrontParams(hinge_holes="outro").validate()
+    assert FrontParams(front_edge="outro").validate()
 
 
 @pytest.mark.parametrize("style,hinge", [(s, "sobrepor-6mm") for s in sorted(lenses.PRESETS)]
@@ -154,3 +155,12 @@ def test_cli(tmp_path, capsys):
     assert rc == 0
     assert (tmp_path / "frente.3mf").exists()
     assert main(["--saida", str(tmp_path), "--a", "90"]) == 2
+
+
+def test_plate_side_edges_are_chamfered():
+    # A chamfer on the visible face removes more material than the same-size
+    # fillet would leave, so the chamfered front is the lighter one.
+    base = dict(style="redondo", hinge=None)
+    ch = build_front(FrontParams(**base, front_edge="chanfro")).part.volume
+    ro = build_front(FrontParams(**base, front_edge="arredondado")).part.volume
+    assert ch < ro

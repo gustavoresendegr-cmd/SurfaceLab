@@ -28,6 +28,9 @@ def main(argv=None) -> int:
             continue
         if f.name == "hinge":
             ap.add_argument("--hinge", default=f.default, help=f"dobradiça: {', '.join(hinges.library())} ou nenhuma")
+        elif f.name == "front_edge":
+            ap.add_argument("--front-edge", choices=["chanfro", "arredondado"], default=f.default,
+                            help="borda da face visível (a que fica na placa)")
         elif f.name == "hinge_holes":
             ap.add_argument("--hinge-holes", choices=["cegos", "passantes"], default=f.default,
                             help="cegos: parafusos por trás; passantes: rebites aparentes")

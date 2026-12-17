@@ -41,10 +41,14 @@ Todos os campos de `FrontParams` (em `front.py`) viram opções: `--rim-top 6`,
 3. **Contorno.** Aros, ponte e charneiras são unidos em 2D, e todo canto
    interno é arredondado com o raio `blend`. É isso que faz a frente parecer
    desenhada, e não montada com blocos.
-4. **Sólido.** Extrusão, canal em V em volta de cada abertura (duas transições
-   entre a borda e a raiz do canal) e arredondamento das bordas da frente, de
-   trás e das aberturas. Se o OpenCascade recusar um raio, o gerador tenta um
-   menor e avisa em `observacoes`.
+4. **Sólido.** Extrusão e canal em V em volta de cada abertura (duas transições
+   entre a borda e a raiz do canal). A face visível imprime apoiada na placa,
+   então as bordas dela levam **chanfro de 45°**: um arredondamento ali começa
+   quase na horizontal, as primeiras camadas cedem e deixam uma rebarba viva.
+   O chanfro imprime limpo e fica macio depois de uma lixada leve
+   (`--front-edge arredondado` volta ao arredondamento). As bordas de trás,
+   que ficam por cima na impressão, são arredondadas. Se o OpenCascade
+   recusar uma medida, o gerador tenta uma menor e avisa em `observacoes`.
 5. **Charneira.** A dobradiça é parafusada na face de trás da frontal, com o
    cilindro logo atrás do canto externo. A face externa da haste fica alinhada
    com a borda da frontal. O gerador alonga a charneira até a aba caber ao lado

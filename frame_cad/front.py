@@ -27,7 +27,7 @@ from shapely.ops import unary_union
 from shapely import affinity
 
 from build123d import (Axis, Box, Face, GeomType, Location, Part, Plane, Pos,
-                       Spline, Wire, extrude, fillet, loft, mirror, offset)
+                       Spline, Wire, chamfer, extrude, fillet, loft, mirror, offset)
 
 from . import hinges, lenses
 
@@ -39,10 +39,10 @@ class FrontParams:
     b: float = 40.0            # opening height (boxing), mm
     dbl: float = 18.0          # distance between openings, mm
     rim_top: float = 5.5
-    rim_bottom: float = 3.2
-    rim_nasal: float = 3.5
+    rim_bottom: float = 3.8
+    rim_nasal: float = 4.0
     rim_temporal: float = 5.0
-    depth: float = 5.5         # front thickness (z)
+    depth: float = 6.0         # front thickness (z)
     groove: float = 0.8        # radial depth of the V groove
     groove_height: float = 1.6
     groove_z: float = 0.5      # groove centre as a share of depth (0 = back)
@@ -53,9 +53,14 @@ class FrontParams:
     lug_length: float = 4.0    # end piece, beyond the temporal rim
     lug_y: float = 12.0        # centre height of the end piece / hinge
     lug_height: float = 15.0
-    edge_front: float = 1.2    # fillet of the visible outer edge
-    edge_back: float = 0.8     # fillet of the back outer edge
-    edge_opening: float = 0.5  # fillet of the opening edges
+    # The visible face prints on the plate. A fillet there starts almost flat
+    # and the first layers droop into a sharp lip; a 45° chamfer prints clean
+    # and reads as a soft edge after a light sanding.
+    front_edge: str = "chanfro"        # "chanfro" or "arredondado" (visible face)
+    edge_front: float = 1.0            # visible outer edge: chamfer leg or fillet radius
+    edge_opening_front: float = 0.6    # visible opening edges
+    edge_back: float = 1.2             # fillet of the back outer edge (prints on top)
+    edge_opening: float = 0.8          # fillet of the back opening edges
     hinge: str | None = "sobrepor-6mm"
     hinge_clearance: float = 0.10
     temple_thickness: float = 4.5  # temple at the hinge; its outer face lines up with the front's edge
@@ -76,14 +81,17 @@ class FrontParams:
                              ("bridge_height", 3, 14), ("blend", 0.5, 15), ("soften", 0, 4),
                              ("lug_length", 0, 10), ("lug_height", 5, 20),
                              ("edge_front", 0, 3), ("edge_back", 0, 3), ("edge_opening", 0, 1.5),
+                             ("edge_opening_front", 0, 1.5),
                              ("hinge_clearance", 0, 0.4), ("temple_thickness", 2.5, 9),
                              ("hole_skin", 0.6, 3)]:
             rng(name, lo, hi)
+        if self.front_edge not in ("chanfro", "arredondado"):
+            errs.append("front_edge: use 'chanfro' ou 'arredondado'.")
         if self.style not in lenses.PRESETS and self.lens_points is None:
             errs.append(f"style: '{self.style}' não existe ({', '.join(lenses.PRESETS)})")
         if abs(self.bridge_y) + self.bridge_height / 2 > self.b / 2 + self.rim_top:
             errs.append("Ponte: fora da altura do aro.")
-        if self.groove_height >= self.depth - 2 * self.edge_opening - 0.6:
+        if self.groove_height >= self.depth - self.edge_opening - self.edge_opening_front - 0.6:
             errs.append("Canal: altura incompatível com a profundidade e o arredondamento.")
         if self.edge_front + self.edge_back >= self.depth - 0.5:
             errs.append("Arredondamentos maiores que a profundidade da frente.")
@@ -183,6 +191,20 @@ def _soft_fillet(part: Part, edges, radius: float, label: str, notes: list[str])
     return part
 
 
+def _soft_chamfer(part: Part, edges, size: float, label: str, notes: list[str]) -> Part:
+    """45° chamfer, stepping down like `_soft_fillet` when the kernel refuses."""
+    for k in (1.0, 0.75, 0.5):
+        try:
+            out = chamfer(edges, size * k)
+            if k < 1.0:
+                notes.append(f"Chanfro da {label} reduzido para {size * k:.2f} mm.")
+            return out
+        except Exception:  # noqa: BLE001
+            continue
+    notes.append(f"Chanfro da {label} não aplicado.")
+    return part
+
+
 def _groove(opening: Face, root: Face, p: FrontParams) -> Part:
     """V groove around an opening: two lofts from the opening edge out to the root."""
     zc = p.depth * p.groove_z
@@ -217,14 +239,25 @@ def build_front(p: FrontParams | None = None) -> FrontResult:
     def edges_at(z):
         return [e for e in front.edges().filter_by(GeomType.BSPLINE)
                 if abs(e.center().Z - z) < 1e-3]
-    for z, r_out, label in ((p.depth, p.edge_front, "borda da frente"),
-                            (0.0, p.edge_back, "borda de trás")):
-        es = sorted(edges_at(z), key=lambda e: e.length, reverse=True)
-        if r_out > 0 and es:
-            front = _soft_fillet(front, es[:1], r_out, label, notes)
+    def outer_at(z):
+        return sorted(edges_at(z), key=lambda e: e.length, reverse=True)[:1]
+
+    def openings_at(z):
+        return sorted(edges_at(z), key=lambda e: e.length)[:2]
+
+    # Visible face (on the plate when printing): chamfer or fillet.
+    op_front = (_soft_chamfer if p.front_edge == "chanfro" else _soft_fillet)
+    if p.edge_front > 0:
+        front = op_front(front, outer_at(p.depth), p.edge_front, "borda da frente", notes)
+    if p.edge_opening_front > 0:
+        front = op_front(front, openings_at(p.depth), p.edge_opening_front,
+                         "borda das aberturas (frente)", notes)
+    # Back face (on top when printing): fillets print smoothly there.
+    if p.edge_back > 0:
+        front = _soft_fillet(front, outer_at(0.0), p.edge_back, "borda de trás", notes)
     if p.edge_opening > 0:
-        op = [e for z in (p.depth, 0.0) for e in sorted(edges_at(z), key=lambda e: e.length)[:2]]
-        front = _soft_fillet(front, op, p.edge_opening, "borda das aberturas", notes)
+        front = _soft_fillet(front, openings_at(0.0), p.edge_opening,
+                             "borda das aberturas (trás)", notes)
 
     for hp, h in zip(hole_pts, holes):
         # Groove root: the opening offset by the groove depth, done on the
