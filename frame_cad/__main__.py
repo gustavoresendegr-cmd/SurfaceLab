@@ -23,6 +23,10 @@ def main(argv=None) -> int:
     ap.add_argument("--contorno", help="projeto JSON do editor de contornos (calibrado)")
     ap.add_argument("--sem-testes", action="store_true", help="não gerar as peças de teste")
     ap.add_argument("--sem-previa", action="store_true", help="não gerar a imagem de prévia")
+    ap.add_argument("--sem-hastes", action="store_true", help="gerar só a frente")
+    ap.add_argument("--haste-comprimento", type=float, help="comprimento da haste, do eixo à ponta (mm)")
+    ap.add_argument("--haste-dobra", type=float, help="onde começa a dobra da orelha, a partir do eixo (mm)")
+    ap.add_argument("--haste-angulo", type=float, help="ângulo da dobra da orelha (graus)")
     for f in fields(FrontParams):
         if f.name in ("style", "lens_points"):
             continue
@@ -44,7 +48,12 @@ def main(argv=None) -> int:
     if a.contorno:
         p = contour_params(a.contorno, p)
     try:
-        info = export_all(a.saida, p, with_coupons=not a.sem_testes, preview=not a.sem_previa)
+        over = {k: v for k, v in (("length", a.haste_comprimento), ("bend_at", a.haste_dobra),
+                                  ("drop", a.haste_angulo)) if v is not None}
+        if "length" in over and "bend_at" not in over:
+            over["bend_at"] = over["length"] - 35.0
+        info = export_all(a.saida, p, with_coupons=not a.sem_testes, preview=not a.sem_previa,
+                          temples=not a.sem_hastes, temple_overrides=over or None)
     except ValueError as e:
         print(f"Erro: {e}", file=sys.stderr)
         return 2

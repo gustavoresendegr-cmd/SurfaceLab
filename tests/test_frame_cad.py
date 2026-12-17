@@ -142,7 +142,10 @@ def test_contour_project(tmp_path):
 
 
 def test_export_writes_files(tmp_path):
-    info = export_all(tmp_path, FrontParams(style="redondo", hinge=None), with_coupons=False, preview=False)
+    info = export_all(tmp_path, FrontParams(style="redondo"), with_coupons=False, preview=False)
+    for name in ("haste.step", "haste_direita.3mf", "haste_esquerda.3mf", "oculos_completo.3mf"):
+        assert (tmp_path / name).stat().st_size > 500, name
+    assert info["haste"]["dobra_sem_colisao"] and info["haste"]["batente_em_90"]
     for name in ("frente.step", "frente.stl", "frente.3mf", "parametros.json"):
         assert (tmp_path / name).stat().st_size > 500, name
     assert info["frente"]["valido"]
@@ -151,9 +154,12 @@ def test_export_writes_files(tmp_path):
 def test_cli(tmp_path, capsys):
     from frame_cad.__main__ import main
     rc = main(["--saida", str(tmp_path), "--estilo", "redondo", "--hinge-holes", "passantes",
-               "--sem-testes", "--sem-previa"])
+               "--sem-testes", "--sem-previa", "--haste-comprimento", "140"])
     assert rc == 0
     assert (tmp_path / "frente.3mf").exists()
+    data = json.loads((tmp_path / "parametros.json").read_text(encoding="utf-8"))
+    assert data["haste"]["parametros"]["length"] == 140
+    assert data["haste"]["parametros"]["bend_at"] == 105
     assert main(["--saida", str(tmp_path), "--a", "90"]) == 2
 
 
@@ -164,3 +170,57 @@ def test_plate_side_edges_are_chamfered():
     ch = build_front(FrontParams(**base, front_edge="chanfro")).part.volume
     ro = build_front(FrontParams(**base, front_edge="arredondado")).part.volume
     assert ch < ro
+
+
+# --- temples ---------------------------------------------------------------
+
+def test_temple_is_valid_and_watertight():
+    from frame_cad.temple import TempleParams, build_temple
+    r = build_temple(TempleParams())
+    assert r.part.is_valid and len(r.part.solids()) == 1
+    assert watertight(r.part)
+    bb = r.part.bounding_box()
+    assert bb.min.Z == pytest.approx(0, abs=0.05) and bb.max.Z == pytest.approx(4.5, abs=0.05)
+    assert 135 < bb.size.X < 150
+
+
+def test_temple_validation():
+    from frame_cad.temple import TempleParams
+    assert TempleParams().validate() == []
+    assert TempleParams(bend_at=140, length=145).validate()
+    assert TempleParams(thickness_end=6).validate()
+    assert TempleParams(height_front=6).validate()  # too low for the 6 mm hinge
+
+
+@pytest.fixture(scope="module")
+def glasses():
+    from frame_cad.assembly import build_glasses
+    return build_glasses()
+
+
+def test_temples_fold_without_hitting_the_front(glasses):
+    for angle in (0, 30, 60, 90):
+        assert glasses.clash(angle) < 0.01, angle
+
+
+def test_front_end_of_temple_stops_it_at_90_degrees(glasses):
+    assert glasses.clash(-5) > 0.5
+
+
+def test_temple_outer_face_lines_up_with_front_edge(glasses):
+    right = glasses.right.bounding_box()
+    front = glasses.front.part.bounding_box()
+    assert right.max.X == pytest.approx(front.max.X, abs=0.3)
+
+
+def test_print_plate_fits_the_a1(glasses):
+    from frame_cad.assembly import on_plate
+    parts = on_plate(glasses)
+    assert [n for n, _ in parts] == ["frente", "haste_direita", "haste_esquerda"]
+    for _, p in parts:
+        bb = p.bounding_box()
+        assert bb.min.Z == pytest.approx(0, abs=1e-6)
+        assert -128 < bb.min.X and bb.max.X < 128 and -128 < bb.min.Y and bb.max.Y < 128
+    # Parts do not overlap on the plate.
+    a, b, c = (p.bounding_box() for _, p in parts)
+    assert a.min.Y > b.max.Y and b.min.Y > c.max.Y

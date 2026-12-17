@@ -115,6 +115,7 @@ class FrontResult:
     outline: np.ndarray          # sampled outer outline (front view)
     openings: list[np.ndarray]   # sampled openings (front view)
     notes: list[str]
+    hinge: "HingeLayout | None" = None  # right-side hinge position, if any
 
     def summary(self) -> dict:
         bb = self.part.bounding_box()
@@ -272,7 +273,7 @@ def build_front(p: FrontParams | None = None) -> FrontResult:
         front = _add_end_pieces(front, layout, p, notes)
     if not front.is_valid:
         notes.append("Atenção: o sólido não passou na verificação do OpenCascade.")
-    return FrontResult(front, p, outline, openings, notes)
+    return FrontResult(front, p, outline, openings, notes, layout)
 
 
 @dataclass

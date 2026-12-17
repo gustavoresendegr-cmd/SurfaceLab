@@ -189,8 +189,8 @@ the one thing this tool is built for.
 
 ## Gerador de armações (SurfaceLab)
 
-Este fork também gera a frente de armações de óculos como sólido exato, com
-contorno por spline, canal em V e assento para dobradiças compradas prontas.
+Este fork também gera óculos completos (frente e hastes) como sólidos exatos,
+com contorno por spline, canal em V e assento para dobradiças compradas prontas.
 Veja [frame_cad/README.md](frame_cad/README.md).
 
 ## Quick start

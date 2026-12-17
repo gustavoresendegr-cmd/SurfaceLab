@@ -1,8 +1,11 @@
 # frame_cad: gerador de armações com build123d
 
-Protótipo da fase 2 da proposta: a frente da armação construída como sólido
-exato (OpenCascade via [build123d](https://build123d.readthedocs.io)), sem
-Blender. Sai em STEP (abre como sólido no Fusion 360 e no Onshape), STL e 3MF.
+Gera óculos completos (frente e as duas hastes) como sólidos exatos
+(OpenCascade via [build123d](https://build123d.readthedocs.io)), sem Blender.
+Sai em STEP (abre como sólido no Fusion 360 e no Onshape), STL e 3MF, com uma
+mesa pronta para o Bambu A1.
+
+<p align="center"><img src="../docs/frame_cad/oculos_completo.png" alt="Óculos completos montados, de frente e por trás" width="80%"></p>
 
 <p align="center"><img src="../docs/frame_cad/estilos.png" alt="Os cinco estilos prontos, de frente e em 3/4" width="80%"></p>
 
@@ -14,6 +17,7 @@ python -m frame_cad --saida saida/wayfarer
 python -m frame_cad --saida saida/gatinho --estilo gatinho --a 54 --b 42 --dbl 17
 python -m frame_cad --saida saida/encaixe --hinge encaixe-ghc
 python -m frame_cad --saida saida/foto --contorno SurfaceLab_contorno.json
+python -m frame_cad --saida saida/curta --haste-comprimento 140
 ```
 
 Cada execução grava na pasta de saída:
@@ -21,7 +25,10 @@ Cada execução grava na pasta de saída:
 | Arquivo | Para quê |
 | --- | --- |
 | `frente.step` | Sólido editável para ajustes no Fusion 360 ou Onshape |
+| `oculos_completo.3mf` | Frente e as duas hastes na mesma mesa, faces visíveis para baixo |
 | `frente.3mf`, `frente.stl` | Prontos para o Bambu Studio, com a face visível para baixo |
+| `haste_direita.3mf`, `haste_esquerda.3mf` | Cada haste sozinha, face externa para baixo |
+| `haste.step` | Haste direita como sólido editável |
 | `teste_dobradica_<modelo>.3mf` | Assentos da dobradiça em 3 folgas (0,05, 0,10 e 0,15 mm); 1, 2 e 3 pontos marcam a folga |
 | `teste_aro.3mf` | Meio aro com o canal em V, para testar a lente |
 | `previa.png` | Imagem rápida de conferência |
@@ -57,6 +64,22 @@ Todos os campos de `FrontParams` (em `front.py`) viram opções: `--rim-top 6`,
    que não aparecem na frente; com `passantes` eles atravessam e viram
    rebites aparentes.
 
+## Hastes
+
+A haste (`temple.py`) é feita de seções arredondadas, unidas ao longo de uma
+linha que segue reta e depois desce atrás da orelha. Na dobradiça, ela tem a
+mesma espessura que a frente reserva para ela (`temple_thickness`), e vai
+afinando até a orelha. A aba da dobradiça fica num rebaixo na face interna,
+com o eixo no mesmo lugar do eixo da frente. Assim a ponta da haste encosta
+na frente e trava a abertura em 90°. Os testes conferem que a haste dobra
+até 90° sem bater na frente e que não abre além de 90°.
+
+| Opção | Padrão | O que é |
+| --- | --- | --- |
+| `--haste-comprimento` | 145 mm | Do eixo da dobradiça até a ponta (o número gravado nas hastes) |
+| `--haste-dobra` | comprimento − 35 mm | Onde começa a dobra da orelha |
+| `--haste-angulo` | 22° | Quanto a ponta desce atrás da orelha |
+
 ## Dobradiças
 
 A biblioteca fica em `hinges.json`. Cada modelo tem as medidas do fornecedor,
@@ -80,7 +103,8 @@ teste e escolha a folga que encaixa sem forçar.
 ## Limites desta versão
 
 - A frente é plana: ainda não tem curva base nem envolvimento lateral.
-- Ainda não há hastes; a próxima etapa é a haste com o assento da outra aba.
+- As hastes são retas vistas de cima (sem a curva que abraça a cabeça) e não
+  têm inclinação pantoscópica.
 - Com a dobradiça de sobrepor, a aba precisa de uns 13 mm entre a borda da
   frontal e a lente. Uma armação 52□18 fica com cerca de 151 mm de largura;
   para 140–145 mm, use lente de 48–50 mm.

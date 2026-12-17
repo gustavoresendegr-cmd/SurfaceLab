@@ -27,6 +27,14 @@ def write_mesh(part, path: Path, name: str):
     mesher.write(str(path.with_suffix(".3mf")))
 
 
+def write_plate(parts: list, path: Path):
+    """One 3MF with several named objects, already laid out on the plate."""
+    mesher = Mesher()
+    for name, part in parts:
+        mesher.add_shape(part, linear_deflection=0.02, angular_deflection=0.15, part_number=name)
+    mesher.write(str(path))
+
+
 def contour_params(path: Path, base: FrontParams | None = None) -> FrontParams:
     """Front parameters from a SurfaceLab contour project (web/model_import.html).
 
@@ -52,15 +60,39 @@ def contour_params(path: Path, base: FrontParams | None = None) -> FrontParams:
 
 
 def export_all(outdir: Path, p: FrontParams | None = None, with_coupons: bool = True,
-               preview: bool = True) -> dict:
+               preview: bool = True, temples: bool = True, temple_overrides: dict | None = None) -> dict:
     p = p or FrontParams()
     out = Path(outdir)
     out.mkdir(parents=True, exist_ok=True)
-    res = build_front(p)
+    glasses = None
+    if temples and p.hinge:
+        from .assembly import build_glasses, on_plate as plate_layout
+        from .temple import params_dict as temple_dict, temple_params_for
+        tp = None
+        if temple_overrides:
+            from .front import fit_hinge
+            tp = temple_params_for(fit_hinge(p, [])[0], **temple_overrides)
+        glasses = build_glasses(p, tp)
+        res = glasses.front
+    else:
+        res = build_front(p)
     export_step(res.part, str(out / "frente.step"))
     write_mesh(on_plate(res.part), out / "frente", "frente")
-    info = {"frente": res.summary(), "parametros": params_dict(p), "arquivos": ["frente.step",
+    info = {"frente": res.summary(), "parametros": params_dict(res.params), "arquivos": ["frente.step",
             "frente.stl", "frente.3mf"]}
+    if glasses is not None:
+        t = glasses.temple
+        export_step(t.part, str(out / "haste.step"))
+        plate = plate_layout(glasses)
+        write_mesh(plate[1][1], out / "haste_direita", "haste_direita")
+        write_mesh(plate[2][1], out / "haste_esquerda", "haste_esquerda")
+        write_plate(plate, out / "oculos_completo.3mf")
+        info["haste"] = {"parametros": temple_dict(t.params), "observacoes": t.notes,
+                         "valida": t.part.is_valid,
+                         "dobra_sem_colisao": all(glasses.clash(a) < 0.01 for a in (30, 60, 90)),
+                         "batente_em_90": glasses.clash(-5) > 0.5}
+        info["arquivos"] += ["haste.step", "haste_direita.stl", "haste_direita.3mf",
+                             "haste_esquerda.stl", "haste_esquerda.3mf", "oculos_completo.3mf"]
     if with_coupons:
         if p.hinge:
             write_mesh(coupons.hinge_coupon(p.hinge), out / f"teste_dobradica_{p.hinge}", "teste_dobradica")
@@ -72,8 +104,9 @@ def export_all(outdir: Path, p: FrontParams | None = None, with_coupons: bool = 
         info["arquivos"] += ["teste_aro.stl", "teste_aro.3mf"]
     if preview:
         from .render import render
-        render(res.part, out / "previa.png", views=(("frente", 0, 90), ("3/4", 18, 55),
-                                                    ("trás 3/4", 18, -125)), size=6)
+        shown = glasses.assembled() if glasses is not None else res.part
+        render(shown, out / "previa.png", views=(("frente", 0, 90), ("3/4", 18, 55),
+                                                 ("trás 3/4", 18, -125)), size=6)
         info["arquivos"].append("previa.png")
     (out / "parametros.json").write_text(json.dumps(info, indent=2, ensure_ascii=False), encoding="utf-8")
     return info
