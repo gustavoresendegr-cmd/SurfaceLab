@@ -100,6 +100,12 @@ posição dos furos da dobradiça de sobrepor, e a espessura e a largura das
 hastes da dobradiça de encaixe. Corrija `hinges.json`, imprima as peças de
 teste e escolha a folga que encaixa sem forçar.
 
+## Perfis do Bambu Studio
+
+A pasta [`perfis_bambu/`](../perfis_bambu/LEIA-ME.md) tem o perfil de processo
+para armações e os perfis de filamento PLA e PETG para o A1, prontos para
+importar em **Arquivo → Importar → Importar configurações**.
+
 ## Limites desta versão
 
 - A frente é plana: ainda não tem curva base nem envolvimento lateral.

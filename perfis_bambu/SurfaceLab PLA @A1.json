@@ -1,0 +1,29 @@
+{
+    "type": "filament",
+    "name": "SurfaceLab PLA @A1",
+    "inherits": "Bambu PLA Basic @BBL A1",
+    "from": "User",
+    "instantiation": "true",
+    "filament_settings_id": [
+        "SurfaceLab PLA @A1"
+    ],
+    "version": "02.09.00.89",
+    "nozzle_temperature": [
+        "220"
+    ],
+    "nozzle_temperature_initial_layer": [
+        "220"
+    ],
+    "textured_plate_temp": [
+        "60"
+    ],
+    "textured_plate_temp_initial_layer": [
+        "60"
+    ],
+    "fan_min_speed": [
+        "100"
+    ],
+    "fan_max_speed": [
+        "100"
+    ]
+}
