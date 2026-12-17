@@ -262,19 +262,22 @@ def centre_y(p: TempleParams, x: float) -> float:
     return float(np.interp(x, s, c[:, 1]))
 
 
-def engrave(part, text: str, p: TempleParams, x_local: float, x: float, y: float, z_top: float):
+def engrave(part, text: str, p: TempleParams, x_local: float, x: float, y: float, z_top: float,
+            upside: int = 1):
     """Cut `text` into the top face of a temple lying on the plate.
 
     The text reads normally from above, which is the inner face of the
     temple, so it reads the right way round when the glasses are held open
     and looked at from behind. `x_local` is the text centre along the temple
     (used to check it fits); `x`, `y`, `z_top` place it on the plate.
+    `upside` is +1 when the temple's upper edge points to +y on the plate and
+    -1 when it points to -y; the letters are turned to stand on the lower edge.
     Returns (part, note or None).
     """
     from build123d import Text
     if not text:
         return part, None
-    glyphs = Text(text, p.marking_size, font_path=str(FONT))
+    glyphs = Text(text, p.marking_size, font_path=str(FONT), rotation=0 if upside > 0 else 180)
     bb = glyphs.bounding_box()
     room_lo = max(p.taper_to, p.taper_from) + 2
     room_hi = p.bend_at - 2

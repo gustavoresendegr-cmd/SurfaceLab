@@ -208,9 +208,10 @@ def test_front_end_of_temple_stops_it_at_90_degrees(glasses):
 
 
 def test_temple_outer_face_lines_up_with_front_edge(glasses):
-    right = glasses.right.bounding_box()
     front = glasses.front.part.bounding_box()
-    assert right.max.X == pytest.approx(front.max.X, abs=0.3)
+    assert glasses.left.bounding_box().max.X == pytest.approx(front.max.X, abs=0.3)
+    # Wearer's right temple is on -x (the viewer's left when facing the glasses).
+    assert glasses.right.bounding_box().min.X == pytest.approx(front.min.X, abs=0.3)
 
 
 def test_print_plate_fits_the_a1(glasses):
