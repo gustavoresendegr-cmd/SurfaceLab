@@ -88,9 +88,23 @@ def test_front_is_one_valid_solid(front):
     assert part.is_valid
     assert len(part.solids()) == 1
     bb = part.bounding_box()
-    assert 130 < bb.size.X < 150
-    assert bb.size.Z == pytest.approx(5.5 + 8.0, abs=0.05)  # front + end pieces
-    assert front.notes and "provisórias" in front.notes[0]
+    assert 130 < bb.size.X < 156
+    assert bb.size.Z == pytest.approx(5.5, abs=0.05)  # hinge seats are cut into the back face
+    assert any("provisórias" in n for n in front.notes)
+
+
+def test_hinge_seat_sits_on_back_face_beside_the_opening():
+    from shapely.geometry import Polygon
+    from frame_cad.front import fit_hinge
+    notes = []
+    p, lay = fit_hinge(FrontParams(), notes)
+    poly, openings = outline_2d(p)
+    assert poly.contains(lay.footprint)
+    assert not lay.footprint.intersects(Polygon(openings[0]))
+    assert lay.axis_z < 0  # barrel behind the back face
+    # Blind holes leave plastic on the visible face.
+    assert lay.hole_depth == pytest.approx(p.depth - p.hole_skin)
+    assert FrontParams(hinge_holes="outro").validate()
 
 
 @pytest.mark.parametrize("style,hinge", [(s, "sobrepor-6mm") for s in sorted(lenses.PRESETS)]
@@ -131,3 +145,12 @@ def test_export_writes_files(tmp_path):
     for name in ("frente.step", "frente.stl", "frente.3mf", "parametros.json"):
         assert (tmp_path / name).stat().st_size > 500, name
     assert info["frente"]["valido"]
+
+
+def test_cli(tmp_path, capsys):
+    from frame_cad.__main__ import main
+    rc = main(["--saida", str(tmp_path), "--estilo", "redondo", "--hinge-holes", "passantes",
+               "--sem-testes", "--sem-previa"])
+    assert rc == 0
+    assert (tmp_path / "frente.3mf").exists()
+    assert main(["--saida", str(tmp_path), "--a", "90"]) == 2

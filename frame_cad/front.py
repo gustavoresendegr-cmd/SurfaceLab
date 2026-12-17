@@ -3,8 +3,8 @@
 
 Coordinates (mm): x to the wearer's left as seen from the front is +x for the
 "right" opening drawn here, y up, z towards the viewer. The back face of the
-front lies at z = 0 and the visible face at z = depth; the hinge bosses run
-backwards (towards the head) into -z.
+front lies at z = 0 and the visible face at z = depth. The hinge is screwed
+onto the back face of the end piece, its barrel just behind the outer corner.
 
 Steps:
 1. Openings: smooth closed B-splines with an exact boxing A x B.
@@ -14,14 +14,15 @@ Steps:
    the outline reads as one drawn line instead of glued blocks.
 3. Solid: outline minus openings, extruded; V groove cut as two lofts around
    each opening; outer edges and opening edges filleted.
-4. End pieces: a boss behind each lug with the seat of the chosen hinge.
+4. End pieces: the lug is widened until the hinge leaf fits on the back face
+   beside the opening, and the leaf seat and screw holes are cut there.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field, asdict
 
 import numpy as np
-from shapely.geometry import Polygon, box as sbox
+from shapely.geometry import Point, Polygon, box as sbox
 from shapely.ops import unary_union
 from shapely import affinity
 
@@ -48,17 +49,18 @@ class FrontParams:
     bridge_y: float = 9.0      # centre height of the bridge
     bridge_height: float = 7.0
     blend: float = 6.0         # radius that rounds every inside corner of the outline
-    soften: float = 2.0        # radius that rounds outside corners (lugs)
+    soften: float = 3.5        # radius that rounds outside corners (lugs)
     lug_length: float = 4.0    # end piece, beyond the temporal rim
-    lug_y: float = 9.0         # centre height of the end piece / hinge
-    lug_height: float = 10.0
+    lug_y: float = 12.0        # centre height of the end piece / hinge
+    lug_height: float = 15.0
     edge_front: float = 1.2    # fillet of the visible outer edge
     edge_back: float = 0.8     # fillet of the back outer edge
     edge_opening: float = 0.5  # fillet of the opening edges
     hinge: str | None = "sobrepor-6mm"
     hinge_clearance: float = 0.10
-    boss_length: float = 8.0   # how far the end piece runs back from the front
-    boss_width: float | None = None  # thickness of the end piece (x); None = hinge minimum, at least 4.2
+    temple_thickness: float = 4.5  # temple at the hinge; its outer face lines up with the front's edge
+    hinge_holes: str = "cegos"     # "cegos": screws from behind; "passantes": rivets show on the front
+    hole_skin: float = 1.2         # plastic left over blind holes on the visible face
     lens_points: list | None = field(default=None, repr=False)  # custom control points
 
     def validate(self) -> list[str]:
@@ -74,7 +76,8 @@ class FrontParams:
                              ("bridge_height", 3, 14), ("blend", 0.5, 15), ("soften", 0, 4),
                              ("lug_length", 0, 10), ("lug_height", 5, 20),
                              ("edge_front", 0, 3), ("edge_back", 0, 3), ("edge_opening", 0, 1.5),
-                             ("hinge_clearance", 0, 0.4), ("boss_length", 0, 20)]:
+                             ("hinge_clearance", 0, 0.4), ("temple_thickness", 2.5, 9),
+                             ("hole_skin", 0.6, 3)]:
             rng(name, lo, hi)
         if self.style not in lenses.PRESETS and self.lens_points is None:
             errs.append(f"style: '{self.style}' não existe ({', '.join(lenses.PRESETS)})")
@@ -88,12 +91,12 @@ class FrontParams:
             h = hinges.get(self.hinge)
             if self.lug_height < h.min_part_height():
                 errs.append(f"Charneira: altura mínima {h.min_part_height():.1f} mm para {h.name}.")
-            if self.boss_width is not None and not 2.5 <= self.boss_width <= 9:
-                errs.append(f"boss_width: {self.boss_width} fora de 2.5–9")
-            elif self.boss_width is not None and self.boss_width < h.min_part_thickness():
-                errs.append(f"Charneira: espessura mínima {h.min_part_thickness():.1f} mm para {h.name}.")
-            if self.boss_length + self.depth < h.leaf_length("armacao") + 0.8:
-                errs.append("Charneira: curta demais para a aba da dobradiça.")
+            if self.hinge_holes not in ("cegos", "passantes"):
+                errs.append("hinge_holes: use 'cegos' ou 'passantes'.")
+            need = (h.seat_depth() + self.hole_skin + 0.5 if h.kind == "sobrepor"
+                    else h.seat_depth() + self.hinge_clearance + 0.8)
+            if self.depth < need:
+                errs.append(f"Frente: profundidade mínima {need:.1f} mm para {h.name}.")
         return errs
 
 
@@ -195,6 +198,9 @@ def build_front(p: FrontParams | None = None) -> FrontResult:
     if errs:
         raise ValueError("; ".join(errs))
     notes: list[str] = []
+    layout = None
+    if p.hinge:
+        p, layout = fit_hinge(p, notes)
     poly, openings = outline_2d(p)
     outline = np.asarray(poly.exterior.coords)[:-1]
     outer = _spline_face(outline, 120, smooth_mm=0.8)
@@ -230,57 +236,95 @@ def build_front(p: FrontParams | None = None) -> FrontResult:
         front -= _groove(h, _face(root), p)
 
     if p.hinge:
-        front = _add_end_pieces(front, poly, p, notes)
+        front = _add_end_pieces(front, layout, p, notes)
     if not front.is_valid:
         notes.append("Atenção: o sólido não passou na verificação do OpenCascade.")
     return FrontResult(front, p, outline, openings, notes)
 
 
-def _add_end_pieces(front: Part, poly: Polygon, p: FrontParams, notes: list[str]) -> Part:
+@dataclass
+class HingeLayout:
+    axis_x: float              # hinge axis (right side), mm
+    axis_z: float              # behind the back face (negative)
+    hole_depth: float
+    footprint: Polygon         # seat seen from behind, right side
+
+
+def _hinge_layout(p: FrontParams, poly: Polygon, openings: list[np.ndarray]) -> tuple[HingeLayout, list[str]]:
+    """Where the hinge goes on the right end piece, and what is in its way.
+
+    The temple's outer face lines up with the front's outer edge, so the axis
+    sits one temple thickness plus the barrel height inside that edge. The
+    leaf lies flat in a seat on the back face and runs inwards from the axis.
+    """
+    h = hinges.get(p.hinge)
+    c = p.hinge_clearance
+    half = h.width / 2 + c
+    band = poly.intersection(sbox(0, p.lug_y - half, 1e4, p.lug_y + half))
+    x_edge = band.bounds[2]
+    axis_x = x_edge - p.temple_thickness - h.axis_height
+    reach = h.leaf_length("armacao") + c
+    if h.kind == "sobrepor":
+        r = h.width / 2 + c
+        foot = unary_union([sbox(axis_x - reach + r, p.lug_y - r, axis_x + c, p.lug_y + r),
+                            Point(axis_x - reach + r, p.lug_y).buffer(r, quad_segs=32)])
+    else:
+        foot = sbox(axis_x - reach, p.lug_y - half, axis_x + reach, p.lug_y + half)
+    problems = []
+    if not poly.buffer(-(p.edge_back + 0.4)).contains(foot):
+        problems.append("contorno")
+    right_open = Polygon(openings[0])
+    if foot.intersects(right_open.buffer(p.edge_opening + 0.4)):
+        problems.append("abertura")
+    if h.kind == "sobrepor":
+        hole_depth = (p.depth + 1.0) if p.hinge_holes == "passantes" else p.depth - p.hole_skin
+    else:
+        hole_depth = h.seat_depth() + c
+    zg_lo = p.depth * p.groove_z - p.groove_height / 2
+    groove_zone = right_open.buffer(p.groove + 0.4)
+    # Only what goes deeper than the groove's lower edge can hit the groove:
+    # the screw holes of a surface hinge, or the whole seat of a push-in one.
+    if h.kind == "sobrepor":
+        r_hole = h.data["furo_diametro"] / 2 + c
+        deep = unary_union([Point(axis_x - x, p.lug_y).buffer(r_hole, quad_segs=16)
+                            for x in h.data["furos_armacao"]])
+    else:
+        deep = foot
+    if hole_depth > zg_lo - 0.3 and deep.intersects(groove_zone):
+        problems.append("canal")
+    return HingeLayout(axis_x, -h.axis_height, hole_depth, foot), problems
+
+
+def fit_hinge(p: FrontParams, notes: list[str]) -> tuple[FrontParams, HingeLayout]:
+    """Widen the end piece until the hinge leaf fits beside the opening."""
+    start = p.lug_length
+    q = p
+    for _ in range(40):
+        poly, openings = outline_2d(q)
+        layout, problems = _hinge_layout(q, poly, openings)
+        if not problems:
+            if q.lug_length > start + 1e-9:
+                notes.append(f"Charneira alongada de {start:.1f} para {q.lug_length:.1f} mm "
+                             "para a aba da dobradiça caber ao lado da lente.")
+            return q, layout
+        q = FrontParams(**{**q.__dict__, "lug_length": q.lug_length + 0.5})
+    raise ValueError("Charneira: a aba da dobradiça não cabe ao lado da lente; aumente a largura "
+                     "temporal do aro, mude a altura da charneira (lug_y) ou use uma haste mais fina.")
+
+
+def _add_end_pieces(front: Part, layout: HingeLayout, p: FrontParams, notes: list[str]) -> Part:
     h = hinges.get(p.hinge)
     if h.provisional:
         notes.append(f"{h.name}: medidas provisórias em {', '.join(h.provisional)}; "
                      "confira com paquímetro antes de imprimir a armação inteira.")
-    # The end piece is the lug region of the outline itself, carried
-    # backwards, so its outer surface continues the rounded front outline.
-    bh = p.lug_height
-    y0, y1 = p.lug_y - bh / 2, p.lug_y + bh / 2
-    x_out = poly.intersection(sbox(0, y0, 1e4, y1)).bounds[2]
-    bw = p.boss_width if p.boss_width is not None else max(4.2, h.min_part_thickness())
-    x_in = x_out - bw
-    lens_edge = (p.a + p.dbl) / 2 + p.a / 2 + p.groove
-    if x_in < lens_edge + 0.8:
-        raise ValueError(f"Charneira: com {bw:.1f} mm de espessura ela invade o canal da lente; "
-                         "aumente a largura temporal do aro ou o comprimento da charneira.")
-    region = poly.intersection(sbox(x_in, y0, 1e4, y1))
-    region = region.buffer(-1.4, quad_segs=16).buffer(1.4, quad_segs=16)
-    # Keep the boss a hair inside the outline: a side wall that coincides
-    # with the front's own side wall makes the union fragile.
-    region = region.buffer(-0.08, quad_segs=16)
-    if region.geom_type != "Polygon":
-        raise ValueError("Charneira: região da charneira incompatível com o contorno.")
-    face = _spline_face(np.asarray(region.exterior.coords)[:-1], 120, smooth_mm=0.3)
-    plane = Plane(origin=(x_in, p.lug_y, -p.boss_length), x_dir=(0, 0, 1), z_dir=(-1, 0, 0))
-    seat = Location(plane) * h.seat("armacao", p.hinge_clearance, through=bw * 2 + 1)
-    out = None
-    # The boss starts inside the front to fill the back fillet; if the kernel
-    # trips over the overlap, move the start a little and try again.
-    for start in (p.edge_back + 0.3, p.edge_back + 0.55, p.depth * 0.5):
-        try:
-            boss = Pos(0, 0, start) * extrude(face, p.boss_length + start, dir=(0, 0, -1))
-            try:
-                back = [e for e in boss.edges() if abs(e.center().Z + p.boss_length) < 1e-3]
-                boss = fillet(back, 0.6)
-            except Exception:  # noqa: BLE001 - rounding is cosmetic
-                pass
-            right = boss - seat
-            out = front + right + mirror(right, about=Plane.YZ)
-            if out.is_valid and len(out.solids()) == 1:
-                break
-        except Exception:  # noqa: BLE001
-            out = None
-    if out is None:
-        raise ValueError("Charneira: não foi possível unir a charneira à frente; ajuste o tamanho do aro ou da charneira.")
+    # Seat frame: mounting face = back face (z = 0), hinge on the head side
+    # (-z), leaf running inwards (towards the nose, -x) from the axis.
+    plane = Plane(origin=(layout.axis_x, p.lug_y, 0), x_dir=(-1, 0, 0), z_dir=(0, 0, -1))
+    seat = Location(plane) * h.seat("armacao", p.hinge_clearance, through=layout.hole_depth)
+    seats = seat + mirror(seat, about=Plane.YZ)
+    out = front - seats
+    if len(out.solids()) != 1 or not out.is_valid:
+        raise ValueError("Charneira: o assento da dobradiça quebrou a frente; revise as medidas.")
     return out
 
 

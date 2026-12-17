@@ -45,8 +45,13 @@ Todos os campos de `FrontParams` (em `front.py`) viram opções: `--rim-top 6`,
    entre a borda e a raiz do canal) e arredondamento das bordas da frente, de
    trás e das aberturas. Se o OpenCascade recusar um raio, o gerador tenta um
    menor e avisa em `observacoes`.
-5. **Charneira.** A região da charneira no contorno é levada para trás e
-   recebe o assento da dobradiça escolhida, na face interna.
+5. **Charneira.** A dobradiça é parafusada na face de trás da frontal, com o
+   cilindro logo atrás do canto externo. A face externa da haste fica alinhada
+   com a borda da frontal. O gerador alonga a charneira até a aba caber ao lado
+   da lente sem tocar na abertura nem no canal, e avisa quanto alongou.
+   Os furos são cegos por padrão (`--hinge-holes cegos`), para parafusos
+   que não aparecem na frente; com `passantes` eles atravessam e viram
+   rebites aparentes.
 
 ## Dobradiças
 
@@ -57,10 +62,10 @@ troque as medidas.
 
 | Chave | Tipo | Assento |
 | --- | --- | --- |
-| `sobrepor-6mm` | Chapa com cilindro (estilo Wayfarer) | Rebaixo da aba + furos passantes para pinos |
-| `encaixe-ghc` | Duas hastes paralelas | Duas fendas na face interna |
+| `sobrepor-6mm` | Chapa com cilindro (estilo Wayfarer) | Rebaixo da aba na face de trás + furos para parafusos |
+| `encaixe-ghc` | Duas hastes paralelas | Duas fendas na face de trás |
 
-<p align="center"><img src="../docs/frame_cad/charneira.png" alt="Assento da dobradiça de sobrepor na face interna da charneira" width="49%">
+<p align="center"><img src="../docs/frame_cad/charneira.png" alt="Assento da dobradiça de sobrepor na face de trás da charneira" width="49%">
 <img src="../docs/frame_cad/pecas_teste.png" alt="Peças de teste: assentos em 3 folgas e meio aro com canal" width="49%"></p>
 
 **Antes de imprimir a armação inteira:** meça com paquímetro o diâmetro e a
@@ -72,6 +77,9 @@ teste e escolha a folga que encaixa sem forçar.
 
 - A frente é plana: ainda não tem curva base nem envolvimento lateral.
 - Ainda não há hastes; a próxima etapa é a haste com o assento da outra aba.
+- Com a dobradiça de sobrepor, a aba precisa de uns 13 mm entre a borda da
+  frontal e a lente. Uma armação 52□18 fica com cerca de 151 mm de largura;
+  para 140–145 mm, use lente de 48–50 mm.
 - O contorno vindo do editor usa a abertura direita como forma da lente; o
   contorno externo desenhado ainda não é usado.
 - A interface web (`frame.html`) continua usando o gerador antigo do Blender.

@@ -28,6 +28,9 @@ def main(argv=None) -> int:
             continue
         if f.name == "hinge":
             ap.add_argument("--hinge", default=f.default, help=f"dobradiça: {', '.join(hinges.library())} ou nenhuma")
+        elif f.name == "hinge_holes":
+            ap.add_argument("--hinge-holes", choices=["cegos", "passantes"], default=f.default,
+                            help="cegos: parafusos por trás; passantes: rebites aparentes")
         else:
             ap.add_argument("--" + f.name.replace("_", "-"), type=float, default=f.default)
     a = ap.parse_args(argv)

@@ -64,6 +64,21 @@ class Hinge:
             return leaf - self.barrel_diameter / 2
         return d["largura_haste"] / 2
 
+    @property
+    def axis_height(self) -> float:
+        """Distance from the mounting face to the hinge axis (outside the part)."""
+        d = self.data
+        if self.kind == "sobrepor":
+            return d["altura_montada"] - d["espessura_chapa"] - self.barrel_diameter / 2
+        return d["argola_saliente"] / 2
+
+    def seat_depth(self) -> float:
+        """How deep the seat (not the screw holes) goes into the part."""
+        d = self.data
+        if self.kind == "sobrepor":
+            return d["espessura_chapa"]
+        return d["altura_total"] - d["argola_saliente"]
+
     def min_part_height(self, wall: float = 1.0) -> float:
         """Smallest height (along the axis) of the part that carries the seat."""
         return self.width + 2 * wall

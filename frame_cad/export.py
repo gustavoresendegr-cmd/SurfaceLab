@@ -13,7 +13,7 @@ from .front import FrontParams, build_front, params_dict
 
 
 def on_plate(part, visible_face_down: bool = True):
-    """Place a front on the build plate: visible face on the plate, bosses up."""
+    """Place a front on the build plate: visible face on the plate."""
     if visible_face_down:
         part = Rot(180, 0, 0) * part
     bb = part.bounding_box()
