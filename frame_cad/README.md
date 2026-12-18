@@ -97,6 +97,16 @@ troque as medidas.
 | --- | --- | --- |
 | `sobrepor-6mm` | Chapa com cilindro (estilo Wayfarer) | Rebaixo da aba na face de trás + furos para parafusos |
 | `encaixe-ghc` | Duas hastes paralelas | Duas fendas na face de trás |
+| `impressa-pino-1.75` | Toda impressa; eixo de filamento 1,75 mm | Uma junta atrás da charneira e um garfo de duas juntas na haste |
+
+**Dobradiça impressa.** Não precisa de peça comprada: a frente ganha uma junta
+atrás da charneira e a haste, um garfo de duas juntas. As juntas têm formato
+de "estádio" e furo em gota, então imprimem sem suporte. O furo da frente é
+justo (1,90 mm) e segura o pino; o da haste é folgado (2,15 mm) e gira.
+Depois de imprimir, passe um pedaço de filamento de 1,75 mm pelas três
+juntas, corte rente e derreta as pontas com um ferro quente (ou ponha uma
+gota de cola), só nas juntas da frente. Use
+`--hinge impressa-pino-1.75`. A peça de teste traz três tamanhos de furo.
 
 <p align="center"><img src="../docs/frame_cad/charneira.png" alt="Assento da dobradiça de sobrepor na face de trás da charneira" width="49%">
 <img src="../docs/frame_cad/pecas_teste.png" alt="Peças de teste: assentos em 3 folgas e meio aro com canal" width="49%"></p>

@@ -81,6 +81,7 @@ class TempleParams:
             if self.height_front < h.min_part_height():
                 errs.append(f"Haste: altura mínima {h.min_part_height():.1f} mm na dobradiça para {h.name}.")
             need = (h.seat_depth() + self.hole_skin + 0.5 if h.kind == "sobrepor"
+                    else 2.5 if h.kind == "impressa"
                     else h.seat_depth() + self.hinge_clearance + 0.6)
             if self.thickness < need:
                 errs.append(f"Haste: espessura mínima {need:.1f} mm na dobradiça para {h.name}.")
@@ -223,9 +224,14 @@ def build_temple(p: TempleParams | None = None) -> TempleResult:
         h = hinges.get(p.hinge)
         if h.provisional:
             notes.append(f"{h.name}: medidas provisórias em {', '.join(h.provisional)}.")
-        hole = p.thickness - p.hole_skin if h.kind == "sobrepor" else h.seat_depth() + p.hinge_clearance
         plane = Plane(origin=(h.axis_height, 0, 0), x_dir=(1, 0, 0), z_dir=(0, 0, -1))
-        part = part - Location(plane) * h.seat("haste", p.hinge_clearance, through=hole)
+        if h.kind == "impressa":
+            # The fork stands on the inner face; the pin runs through it.
+            part = part + Location(plane) * (hinges.knuckles(h, "haste") - hinges.pin_holes(h, "haste"))
+        else:
+            hole = (p.thickness - p.hole_skin if h.kind == "sobrepor"
+                    else h.seat_depth() + p.hinge_clearance)
+            part = part - Location(plane) * h.seat("haste", p.hinge_clearance, through=hole)
         if len(part.solids()) != 1:
             raise ValueError("Haste: o assento da dobradiça quebrou a peça.")
     return TempleResult(part, p, side, notes)

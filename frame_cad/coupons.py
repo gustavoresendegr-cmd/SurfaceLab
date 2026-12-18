@@ -23,6 +23,32 @@ def _dots(n: int, x: float, y0: float, top: float, d: float = 1.2, depth: float 
     return out
 
 
+def printed_hinge_coupon(key: str, deltas=(-0.05, 0.0, 0.05)) -> Part:
+    """Small front and temple blocks with the printed knuckles, in three hole
+    sizes (1, 2, 3 dots = smaller, as designed, larger). Push a piece of
+    filament through each pair to choose the fit before printing the frame."""
+    h0 = hinges.get(key)
+    out = Part()
+    width = h0.width + 4
+    for row, dlt in enumerate(deltas):
+        d = dict(h0.data)
+        d["folga_furo_armacao"] += dlt
+        d["folga_furo_haste"] += dlt
+        h = hinges.Hinge(key, d)
+        y = row * (width + 4)
+        x = 0.0
+        for part in ("armacao", "haste"):
+            length = 14.0
+            block = Pos(x + length / 2 - h.knuckle_radius - 1, y, -2) * Box(length, width, 4)
+            block += Pos(x, y, 0) * hinges.knuckles(h, part)
+            block -= Pos(x, y, 0) * hinges.pin_holes(h, part)
+            block -= _dots(row + 1, x + length - h.knuckle_radius - 2.6, y, 0.0)
+            out += block
+            x += length + 6
+    bb = out.bounding_box()
+    return Pos(-bb.min.X, -bb.min.Y, -bb.min.Z) * out
+
+
 def hinge_coupon(key: str, clearances=CLEARANCES) -> Part:
     """One row per clearance: a frame-side block and a temple-side block.
 
@@ -30,6 +56,8 @@ def hinge_coupon(key: str, clearances=CLEARANCES) -> Part:
     block tell the clearances apart (1, 2, 3 dots in the order given).
     """
     h = hinges.get(key)
+    if h.kind == "impressa":
+        return printed_hinge_coupon(key)
     height = h.min_part_height(2.0)
     thick = max(h.min_part_thickness() + 1.0, 4.0)
     out = Part()

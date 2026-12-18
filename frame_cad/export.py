@@ -99,9 +99,16 @@ def export_all(outdir: Path, p: FrontParams | None = None, with_coupons: bool = 
         if p.hinge:
             write_mesh(coupons.hinge_coupon(p.hinge), out / f"teste_dobradica_{p.hinge}", "teste_dobradica")
             info["arquivos"] += [f"teste_dobradica_{p.hinge}.stl", f"teste_dobradica_{p.hinge}.3mf"]
-            info["dobradica"] = {"chave": p.hinge, "nome": hinges.get(p.hinge).name,
-                                 "folgas_mm": list(coupons.CLEARANCES),
-                                 "marcas": "1, 2 e 3 pontos = folgas na ordem acima"}
+            hh = hinges.get(p.hinge)
+            if hh.kind == "impressa":
+                info["dobradica"] = {"chave": p.hinge, "nome": hh.name,
+                                     "furos_mm": {"frente": hh.hole_diameter("armacao"),
+                                                  "haste": hh.hole_diameter("haste")},
+                                     "marcas": "1, 2 e 3 pontos = furos 0,05 mm menores, como projetado, 0,05 mm maiores"}
+            else:
+                info["dobradica"] = {"chave": p.hinge, "nome": hh.name,
+                                     "folgas_mm": list(coupons.CLEARANCES),
+                                     "marcas": "1, 2 e 3 pontos = folgas na ordem acima"}
         write_mesh(coupons.rim_coupon(p), out / "teste_aro", "teste_aro")
         info["arquivos"] += ["teste_aro.stl", "teste_aro.3mf"]
     if preview:

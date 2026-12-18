@@ -246,3 +246,41 @@ def test_engraving_that_does_not_fit_is_skipped_with_a_note():
     g = build_glasses(fp, tp)
     on_plate(g)
     assert any("não cabe" in n for n in g.notes)
+
+
+# --- printed pin hinge -------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def printed():
+    from frame_cad.assembly import build_glasses
+    return build_glasses(FrontParams(hinge="impressa-pino-1.75"))
+
+
+def test_printed_hinge_folds_and_stops(printed):
+    for angle in (0, 30, 60, 90):
+        assert printed.clash(angle) < 0.01, angle
+    assert printed.clash(-3) > 0.5
+
+
+def test_printed_hinge_pin_goes_straight_through(printed):
+    # A 1.75 mm filament along the shared axis touches neither part.
+    from build123d import Cylinder, Pos, Rot
+    from frame_cad import hinges
+    h = hinges.get("impressa-pino-1.75")
+    x, y, z = printed.axis
+    pin = Pos(x, y, z) * Rot(90, 0, 0) * Cylinder(h.data["pino"] / 2, h.width + 4)
+    for part in (printed.front.part, printed.left):
+        hit = part & pin
+        assert not hit.solids() or hit.volume < 1e-3
+    # ...and the knuckles really surround it (it is not just floating in air).
+    fat = Pos(x, y, z) * Rot(90, 0, 0) * Cylinder(h.knuckle_radius - 0.2, h.width - 0.2)
+    assert (printed.front.part & fat).volume > 5 and (printed.left & fat).volume > 10
+
+
+def test_printed_hinge_parts_print_clean(printed):
+    from frame_cad.assembly import on_plate
+    for name, part in on_plate(printed):
+        assert part.is_valid and len(part.solids()) == 1, name
+        assert watertight(part), name
+    c = coupons.hinge_coupon("impressa-pino-1.75")
+    assert c.is_valid and len(c.solids()) == 6 and watertight(c)

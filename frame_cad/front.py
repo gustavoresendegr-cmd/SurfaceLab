@@ -102,6 +102,7 @@ class FrontParams:
             if self.hinge_holes not in ("cegos", "passantes"):
                 errs.append("hinge_holes: use 'cegos' ou 'passantes'.")
             need = (h.seat_depth() + self.hole_skin + 0.5 if h.kind == "sobrepor"
+                    else 3.5 if h.kind == "impressa"
                     else h.seat_depth() + self.hinge_clearance + 0.8)
             if self.depth < need:
                 errs.append(f"Frente: profundidade mínima {need:.1f} mm para {h.name}.")
@@ -298,7 +299,12 @@ def _hinge_layout(p: FrontParams, poly: Polygon, openings: list[np.ndarray]) -> 
     x_edge = band.bounds[2]
     axis_x = x_edge - p.temple_thickness - h.axis_height
     reach = h.leaf_length("armacao") + c
-    if h.kind == "sobrepor":
+    if h.kind == "impressa":
+        # Only the front's own knuckle stands on its back face.
+        r = h.knuckle_radius
+        (y0, y1), = h.knuckle_spans("armacao")
+        foot = sbox(axis_x - r, p.lug_y + y0, axis_x + r, p.lug_y + y1)
+    elif h.kind == "sobrepor":
         r = h.width / 2 + c
         foot = unary_union([sbox(axis_x - reach + r, p.lug_y - r, axis_x + c, p.lug_y + r),
                             Point(axis_x - reach + r, p.lug_y).buffer(r, quad_segs=32)])
@@ -312,13 +318,17 @@ def _hinge_layout(p: FrontParams, poly: Polygon, openings: list[np.ndarray]) -> 
         problems.append("abertura")
     if h.kind == "sobrepor":
         hole_depth = (p.depth + 1.0) if p.hinge_holes == "passantes" else p.depth - p.hole_skin
+    elif h.kind == "impressa":
+        hole_depth = 0.0   # nothing is cut into the front
     else:
         hole_depth = h.seat_depth() + c
     zg_lo = p.depth * p.groove_z - p.groove_height / 2
     groove_zone = right_open.buffer(p.groove + 0.4)
     # Only what goes deeper than the groove's lower edge can hit the groove:
     # the screw holes of a surface hinge, or the whole seat of a push-in one.
-    if h.kind == "sobrepor":
+    if h.kind == "impressa":
+        deep = Polygon()
+    elif h.kind == "sobrepor":
         r_hole = h.data["furo_diametro"] / 2 + c
         deep = unary_union([Point(axis_x - x, p.lug_y).buffer(r_hole, quad_segs=16)
                             for x in h.data["furos_armacao"]])
@@ -354,9 +364,13 @@ def _add_end_pieces(front: Part, layout: HingeLayout, p: FrontParams, notes: lis
     # Seat frame: mounting face = back face (z = 0), hinge on the head side
     # (-z), leaf running inwards (towards the nose, -x) from the axis.
     plane = Plane(origin=(layout.axis_x, p.lug_y, 0), x_dir=(-1, 0, 0), z_dir=(0, 0, -1))
-    seat = Location(plane) * h.seat("armacao", p.hinge_clearance, through=layout.hole_depth)
-    seats = seat + mirror(seat, about=Plane.YZ)
-    out = front - seats
+    if h.kind == "impressa":
+        # Printed knuckle on the back face, then the pin hole through it.
+        k = Location(plane) * (hinges.knuckles(h, "armacao") - hinges.pin_holes(h, "armacao"))
+        out = front + k + mirror(k, about=Plane.YZ)
+    else:
+        seat = Location(plane) * h.seat("armacao", p.hinge_clearance, through=layout.hole_depth)
+        out = front - (seat + mirror(seat, about=Plane.YZ))
     if len(out.solids()) != 1 or not out.is_valid:
         raise ValueError("Charneira: o assento da dobradiça quebrou a frente; revise as medidas.")
     return out
