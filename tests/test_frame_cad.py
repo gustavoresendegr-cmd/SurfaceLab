@@ -284,3 +284,9 @@ def test_printed_hinge_parts_print_clean(printed):
         assert watertight(part), name
     c = coupons.hinge_coupon("impressa-pino-1.75")
     assert c.is_valid and len(c.solids()) == 6 and watertight(c)
+
+
+def test_export_names_with_dots(tmp_path):
+    export_all(tmp_path, FrontParams(hinge="impressa-pino-1.75"), temples=False, preview=False)
+    assert (tmp_path / "teste_dobradica_impressa-pino-1_75.3mf").exists()
+    assert (tmp_path / "teste_dobradica_impressa-pino-1_75.stl").exists()

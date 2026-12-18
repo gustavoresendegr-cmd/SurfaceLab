@@ -21,10 +21,11 @@ def on_plate(part, visible_face_down: bool = True):
 
 
 def write_mesh(part, path: Path, name: str):
-    export_stl(part, str(path.with_suffix(".stl")), tolerance=0.02, angular_tolerance=0.15)
+    # Append the extension: names like "impressa-pino-1.75" contain dots.
+    export_stl(part, f"{path}.stl", tolerance=0.02, angular_tolerance=0.15)
     mesher = Mesher()
     mesher.add_shape(part, linear_deflection=0.02, angular_deflection=0.15, part_number=name)
-    mesher.write(str(path.with_suffix(".3mf")))
+    mesher.write(f"{path}.3mf")
 
 
 def write_plate(parts: list, path: Path):
@@ -97,8 +98,9 @@ def export_all(outdir: Path, p: FrontParams | None = None, with_coupons: bool = 
                              "haste_esquerda.stl", "haste_esquerda.3mf", "oculos_completo.3mf"]
     if with_coupons:
         if p.hinge:
-            write_mesh(coupons.hinge_coupon(p.hinge), out / f"teste_dobradica_{p.hinge}", "teste_dobradica")
-            info["arquivos"] += [f"teste_dobradica_{p.hinge}.stl", f"teste_dobradica_{p.hinge}.3mf"]
+            stem = "teste_dobradica_" + p.hinge.replace(".", "_")
+            write_mesh(coupons.hinge_coupon(p.hinge), out / stem, "teste_dobradica")
+            info["arquivos"] += [f"{stem}.stl", f"{stem}.3mf"]
             hh = hinges.get(p.hinge)
             if hh.kind == "impressa":
                 info["dobradica"] = {"chave": p.hinge, "nome": hh.name,
