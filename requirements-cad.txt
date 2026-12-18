@@ -1,0 +1,6 @@
+# Gerador de armações (frame_cad). Separado do requirements.txt porque o
+# OpenCascade é grande e o Impasto hospedado não precisa dele.
+-r requirements.txt
+build123d>=0.14
+shapely>=2.0
+matplotlib>=3.8
